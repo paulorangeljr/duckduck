@@ -366,15 +366,23 @@ def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_du
             assert "temp views from DataFrames: hosts" in result.inner_text()
             sql_cell = frame.locator(".jp-Cell.duckduck-sql").first
             assert "%%sql" not in sql_cell.locator(".cm-content").inner_text()
-            assert sql_cell.locator(".jp-InputPrompt").get_attribute("data-duckduck-df") == "hosts_df"
+            # its name sits on the cell itself, under the SQL
+            assert sql_cell.locator(".duckduck-dfname").input_value() == "hosts_df"
             # the next cell is SQL already: the language picked last sticks (and is kept in the notebook)
             frame.locator(".jp-Cell.jp-mod-active.duckduck-sql").wait_for(timeout=10000)
             assert frame.locator(".duckduck-langswitch select").input_value() == "sql"
             # another SQL cell, named by hand
             frame.locator(".jp-Cell.jp-mod-active .cm-content").click()
             page.keyboard.type("SELECT 1 AS one")
-            frame.locator(".duckduck-langswitch input").fill("counts")
-            frame.locator(".duckduck-langswitch input").press("Enter")
+            name = frame.locator(".jp-Cell.jp-mod-active .duckduck-dfname")
+            name.click()
+            page.keyboard.press("Control+a")
+            page.keyboard.type("hosts_df")  # another cell's DataFrame: refused, a free name offered
+            frame.locator(".jp-Cell.jp-mod-active .duckduck-dfmsg.error",
+                          has_text="already leaves a DataFrame called").wait_for(timeout=10000)
+            page.keyboard.press("Control+a")
+            page.keyboard.type("counts")
+            page.keyboard.press("Enter")
             frame.locator(".jp-Cell.jp-mod-active .cm-content").click()
             page.keyboard.press("Shift+Enter")
             frame.locator(".duckduck-sqlres", has_text="counts = spark.sql").wait_for(timeout=60000)

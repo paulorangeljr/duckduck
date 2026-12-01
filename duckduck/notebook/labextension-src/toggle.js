@@ -190,9 +190,18 @@ function escaped(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// cells: [{source, meta}] of the notebook's SQL cells, in order → their names (the given ones kept)
-export function autoNames(cells) {
+// cells: [{source, meta}] of the notebook's SQL cells, in order → their names (the given ones kept).
+// reserved: names something else already holds (a Python cell's assignments, the kernel's own duck/spark/pd) — an
+// automatic name steps around them, except a name a cell already carries (a Python cell reworking `orders` must
+// not rename the SQL cell that made it).
+export function autoNames(cells, reserved = []) {
+  const held = new Set(cells.map(c => c.meta && c.meta.name).filter(Boolean));
   const taken = new Set(cells.filter(c => !isAuto(c.meta)).map(c => c.meta.name || DEFAULT_NAME));
+  [...RUNTIME_NAMES.keys(), ...reserved].forEach(name => {
+    if (!held.has(name)) {
+      taken.add(name);
+    }
+  });
   return cells.map(cell => {
     if (!isAuto(cell.meta)) {
       return cell.meta.name || DEFAULT_NAME;
@@ -373,4 +382,248 @@ export function toTable(source, meta) {
   }
   const read = parseTableCode(source);
   return read ? tableCell(read.name, read.columns, read.rows) : { source: source || '', meta: meta || null };
+}
+
+
+// ---- naming a DataFrame: what a name may be, and what it would collide with -----------------------------------
+
+const KEYWORDS = new Set(('False None True and as assert async await break class continue def del elif else except '
+  + 'finally for from global if import in is lambda nonlocal not or pass raise return try while with yield').split(' '));
+
+// names the notebook itself relies on: a DataFrame called so would break every cell after it
+export const RUNTIME_NAMES = new Map([
+  ['duck', 'the DuckDB connection the SQL cells run on'],
+  ['spark', 'the Spark session'],
+  ['reader', "duckduck's Spark reader"],
+  ['sc', 'the Spark context'],
+  ['glueContext', 'the Glue context'],
+  ['pd', 'pandas'],
+  ['pandas', 'pandas'],
+]);
+
+// Python's own names a DataFrame would hide (allowed, with a warning)
+const BUILTINS = new Set(('abs all any bool bytes callable chr dict dir divmod enumerate eval exec filter float '
+  + 'format frozenset getattr globals hasattr hash help hex id input int isinstance iter len list locals map max '
+  + 'min next object oct open ord pow print range repr reversed round set slice sorted str sum super tuple type '
+  + 'vars zip').split(' '));
+
+// Python source with the text of its strings and comments blanked (offsets kept), so an '=' inside a SQL string
+// or a '(' in a comment never counts
+function blanked(source) {
+  let out = '';
+  let i = 0;
+  const text = source || '';
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '#') {
+      while (i < text.length && text[i] !== '\n') {
+        out += ' ';
+        i++;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const triple = text.startsWith(ch.repeat(3), i);
+      const close = triple ? ch.repeat(3) : ch;
+      out += close;
+      i += close.length;
+      while (i < text.length && !text.startsWith(close, i)) {
+        if (!triple && text[i] === '\n') {
+          break;  // an unclosed one-line string ends with its line
+        }
+        if (text[i] === '\\' && i + 1 < text.length) {
+          out += text[i + 1] === '\n' ? ' \n' : '  ';
+          i += 2;
+          continue;
+        }
+        out += text[i] === '\n' ? '\n' : ' ';
+        i++;
+      }
+      if (text.startsWith(close, i)) {
+        out += close;
+        i += close.length;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+// the logical lines of (blanked) Python: a line goes on while a bracket is open or it ends in a backslash
+function logicalLines(code) {
+  const lines = [];
+  let depth = 0;
+  let current = '';
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if ('([{'.includes(ch)) {
+      depth++;
+    } else if (')]}'.includes(ch)) {
+      depth = Math.max(0, depth - 1);
+    }
+    if (ch === '\n' && depth === 0 && !current.endsWith('\\')) {
+      lines.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+// the '=' signs that assign (not ==, !=, <=, >=, +=, :=, nor a keyword argument inside brackets)
+function assignmentParts(line) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if ('([{'.includes(ch)) {
+      depth++;
+    } else if (')]}'.includes(ch)) {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === '=' && depth === 0 && line[i + 1] !== '=' && !'=!<>+-*/%&|^@:'.includes(line[i - 1] || ' ')) {
+      parts.push(line.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(line.slice(start));
+  return parts;
+}
+
+function addTargets(names, target) {
+  target.replace(/[()[\]*]/g, ' ').split(',').forEach(part => {
+    const name = part.split(':')[0].trim();  // x: int = 1
+    if (NAME.test(name)) {
+      names.add(name);
+    }
+  });
+}
+
+// The names a Python cell gives at its top level: assignments (a = …, a, b = …, a = b = …), imports, def, class,
+// for and with targets. A static reading — no kernel needed, so the check works before anything has run.
+export function pythonNames(source) {
+  const names = new Set();
+  for (const line of logicalLines(blanked(source))) {
+    if (!line.trim() || /^\s/.test(line) || /^[%!]/.test(line)) {
+      continue;  // blank, nested (inside a def/if/for…), or an IPython magic / shell line
+    }
+    let m;
+    if ((m = /^import\s+(.+)$/.exec(line))) {
+      m[1].split(',').forEach(part => {
+        const [what, as] = part.trim().split(/\s+as\s+/);
+        const name = (as || what.split('.')[0]).trim();
+        if (NAME.test(name)) {
+          names.add(name);
+        }
+      });
+    } else if ((m = /^from\s+\S+\s+import\s+([\s\S]+)$/.exec(line))) {
+      m[1].replace(/[()\\]/g, ' ').split(',').forEach(part => {
+        const [what, as] = part.trim().split(/\s+as\s+/);
+        const name = (as || what || '').trim();
+        if (NAME.test(name)) {
+          names.add(name);
+        }
+      });
+    } else if ((m = /^(?:async\s+)?def\s+([A-Za-z_]\w*)/.exec(line)) || (m = /^class\s+([A-Za-z_]\w*)/.exec(line))) {
+      names.add(m[1]);
+    } else if ((m = /^(?:async\s+)?for\s+(.+?)\s+in\s/.exec(line))) {
+      addTargets(names, m[1]);
+    } else if (/^(?:async\s+)?with\s/.test(line)) {
+      for (const as of line.matchAll(/\bas\s+([A-Za-z_]\w*)/g)) {
+        names.add(as[1]);
+      }
+    } else if (!/^(?:if|elif|else|while|try|except|finally|return|assert|del|raise|print|lambda)\b/.test(line)) {
+      const parts = assignmentParts(line);
+      parts.slice(0, -1).forEach(target => addTargets(names, target));
+    }
+  }
+  return names;
+}
+
+// value, value_2, value_3… — the first one nothing holds
+export function freeName(value, taken) {
+  let base = String(value || '').trim().replace(/\W+/g, '_').replace(/^_+|_+$/g, '') || DEFAULT_NAME;
+  if (/^\d/.test(base)) {
+    base = 'df_' + base;
+  }
+  if (KEYWORDS.has(base) || RUNTIME_NAMES.has(base)) {
+    base = base + '_df';
+  }
+  if (!taken.has(base)) {
+    return base;
+  }
+  const root = base.replace(/_\d+$/, '');
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${root}_${n}`)) {
+      return `${root}_${n}`;
+    }
+  }
+}
+
+// Is `value` a good name for this cell's DataFrame? ctx:
+//   own     — the name the cell has now (keeping it is always fine)
+//   cells   — [{name, label}] the DataFrames the notebook's other SQL and table cells leave
+//   python  — {name: label} names a Python cell gives (pythonNames)
+//   kernel  — {name: [kind, type]} the kernel's variables (kind: frame | module | code | value), or null unknown
+// → {level: auto | ok | warn | error, message, suggestion}. An error is never saved; a warning is, and says why.
+export function checkName(value, ctx = {}) {
+  const name = String(value || '').trim();
+  const cells = ctx.cells || [];
+  const python = ctx.python || {};
+  const kernel = ctx.kernel || {};
+  const taken = new Set([...cells.map(c => c.name), ...Object.keys(python), ...Object.keys(kernel),
+    ...RUNTIME_NAMES.keys(), ...KEYWORDS]);
+  taken.delete(ctx.own);
+  const suggest = () => freeName(name, taken);
+  if (!name) {
+    return { level: 'auto', message: 'automatic: named after the table it reads', suggestion: null };
+  }
+  if (!NAME.test(name)) {
+    return { level: 'error', suggestion: suggest(),
+      message: `“${name}” isn't a Python name: letters, digits and _, not starting with a digit` };
+  }
+  if (name.startsWith('__')) {
+    return { level: 'error', suggestion: suggest(), message: 'names starting with __ are Python’s own' };
+  }
+  if (KEYWORDS.has(name)) {
+    return { level: 'error', suggestion: suggest(), message: `“${name}” is a Python keyword` };
+  }
+  if (RUNTIME_NAMES.has(name)) {
+    return { level: 'error', suggestion: suggest(),
+      message: `“${name}” is ${RUNTIME_NAMES.get(name)} — a DataFrame called so would replace it` };
+  }
+  if (name === ctx.own) {
+    return { level: 'ok', message: '', suggestion: null };
+  }
+  const cell = cells.find(c => c.name === name);
+  if (cell) {
+    return { level: 'error', suggestion: suggest(),
+      message: `${cell.label} already leaves a DataFrame called “${name}”` };
+  }
+  const held = kernel[name];
+  if (held && held[0] === 'module') {
+    return { level: 'error', suggestion: suggest(),
+      message: `“${name}” is a module in the kernel — the code using it would break` };
+  }
+  if (held && held[0] === 'code') {
+    return { level: 'error', suggestion: suggest(),
+      message: `“${name}” is a ${held[1] === 'type' ? 'class' : 'function'} in the kernel — the code using it would break` };
+  }
+  if (python[name]) {
+    return { level: 'warn', suggestion: suggest(),
+      message: `${python[name]} (Python) also sets “${name}” — whichever runs last wins` };
+  }
+  if (held) {
+    return { level: 'warn', suggestion: suggest(),
+      message: (held[0] === 'frame' ? `“${name}” is already a DataFrame in the kernel`
+        : `“${name}” already holds a value in the kernel (${held[1]})`) + ' — running this cell replaces it' };
+  }
+  if (BUILTINS.has(name)) {
+    return { level: 'warn', suggestion: suggest(), message: `hides Python's built-in “${name}”` };
+  }
+  return { level: 'ok', message: '', suggestion: null };
 }

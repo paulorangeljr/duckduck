@@ -8,10 +8,10 @@
 // and gets back {type: 'duckduck:inserted' | 'duckduck:opened', id, ok, path, error}. JupyterLab tells the page
 // {type: 'duckduck:ready'} once restored and {type: 'duckduck:current', path, kernel} when the notebook changes.
 //
-// The notebook toolbar gets a PySpark / SQL / SQL · duckduck switch for the active cell (convert() in toggle.js)
-// and, for an SQL cell, the name of the DataFrame it leaves. An SQL cell holds only its SQL; the cell's metadata
-// ("duckduck": {language: "sql", engine, name}) makes it SQL, and the duckduck kernel runs it as
-// name = spark.sql(...). SQL cells are highlighted as SQL and marked "SQL → name". A table clicked in the page
+// The notebook toolbar gets a PySpark / SQL / SQL · duckduck switch for the active cell (convert() in toggle.js).
+// An SQL cell holds only its SQL; the cell's metadata ("duckduck": {language: "sql", engine, name}) makes it SQL,
+// and the duckduck kernel runs it as name = spark.sql(...). SQL cells are highlighted as SQL, and the DataFrame they
+// leave is named on the cell itself, in a strip under the SQL (dfBar: ↳ DataFrame [name]). A table clicked in the page
 // arrives as SQL ({sql}) when the cell it goes to is an SQL cell, or the switch was last set to SQL.
 import { autocompletion, moveCompletionSelection } from '@codemirror/autocomplete';
 import { Prec } from '@codemirror/state';
@@ -21,7 +21,8 @@ import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook';
 import { LabIcon } from '@jupyterlab/ui-components';
 import { Widget } from '@lumino/widgets';
 import { Chart, registerables } from 'chart.js';
-import { KEY, NAME, autoNames, convert, isAuto, isTable, modeOf, nameOf, tableCell } from './toggle';
+import { KEY, NAME, autoNames, checkName, convert, freeName, isAuto, isTable, modeOf, nameOf, pythonNames,
+  tableCell } from './toggle';
 
 // the cell-language switch differs per kernel. The local DuckDB kernel is plain Python + DuckDB SQL (pandas);
 // the Glue kernels have PySpark, Spark SQL, and duckduck (reader.sql). modesFor(panel) picks the set.
@@ -67,7 +68,7 @@ const STYLE = `
 .jp-CodeCell.duckduck-sql .jp-InputArea-editor .cm-editor,
 .jp-CodeCell.duckduck-sql .jp-InputArea-editor .cm-gutters { background: transparent !important; }
 .jp-CodeCell.duckduck-sql .jp-InputPrompt { color: var(--duckduck-sql); }
-.jp-CodeCell.duckduck-sql .jp-InputPrompt::after { content: 'SQL → ' attr(data-duckduck-df); display: block;
+.jp-CodeCell.duckduck-sql .jp-InputPrompt::after { content: 'SQL'; display: block;
   font-size: 9px; color: var(--duckduck-sql); font-weight: 700; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 .jp-CodeCell .jp-InputArea-editor { transition: background-color 0.25s ease, border-color 0.25s ease; }
@@ -83,6 +84,36 @@ const STYLE = `
 .duckduck-tablebtn { font: inherit; font-size: 11px; padding: 3px 10px; cursor: pointer; border-radius: 4px;
   border: 1px solid var(--jp-border-color2); background: var(--jp-layout-color1); color: var(--jp-ui-font-color1); }
 .duckduck-tablebtn:hover { border-color: var(--jp-brand-color1); color: var(--jp-brand-color1); }
+/* the DataFrame an SQL cell leaves, named on the cell: ↳ DataFrame [name] (auto) — and what's wrong with a name */
+.duckduck-dfbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 24px;
+  margin: 2px 0 2px calc(var(--jp-cell-collapser-width, 8px) + var(--jp-cell-prompt-width, 64px));
+  font-size: 11.5px; color: var(--jp-ui-font-color2); }
+.duckduck-dfarrow { color: var(--duckduck-sql); font-weight: 700; font-size: 13px; line-height: 1; }
+.duckduck-dflabel { color: var(--jp-ui-font-color2); }
+.duckduck-dfname { font-family: var(--jp-code-font-family); font-size: 12px; font-weight: 600;
+  color: var(--jp-ui-font-color0); background: var(--duckduck-sql-bg); border: 1px solid transparent;
+  border-radius: 4px; padding: 1px 7px; min-width: 4ch; box-sizing: content-box; cursor: text; }
+.duckduck-dfname:hover { border-color: var(--duckduck-sql); }
+.duckduck-dfname:focus { outline: none; border-color: var(--duckduck-sql); background: var(--jp-layout-color0); }
+.duckduck-dfbar.is-auto .duckduck-dfname:not(:focus) { font-style: italic; font-weight: 500; }
+.duckduck-dfbar.is-error .duckduck-dfname { border-color: var(--jp-error-color1); }
+.duckduck-dfbar.is-warn .duckduck-dfname { border-color: var(--jp-warn-color1); }
+.duckduck-dfauto { font-size: 10px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--jp-border-color2);
+  color: var(--jp-ui-font-color2); line-height: 15px; }
+.duckduck-dfbar:not(.is-auto) .duckduck-dfauto { display: none; }
+.duckduck-dfmsg:empty { display: none; }
+.duckduck-dfmsg.auto { color: var(--jp-ui-font-color2); }
+.duckduck-dfmsg.warn { color: var(--jp-warn-color1); }
+.duckduck-dfmsg.error { color: var(--jp-error-color1); }
+.duckduck-dfuse { font: inherit; font-size: 11px; padding: 1px 8px; cursor: pointer; border-radius: 10px;
+  border: 1px solid var(--jp-border-color2); background: var(--jp-layout-color1); color: var(--jp-ui-font-color1); }
+.duckduck-dfuse code { font-family: var(--jp-code-font-family); font-weight: 600; }
+.duckduck-dfuse:hover { border-color: var(--jp-brand-color1); color: var(--jp-brand-color1); }
+.duckduck-dfbar.shake .duckduck-dfname { animation: duckduck-shake 0.3s; }
+@keyframes duckduck-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+.duckduck-gridname { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 0 0 8px;
+  font-size: 11.5px; }
+.duckduck-gridname:empty { display: none; }
 /* the cell you are on, drawn inside its borders — the browser's default ring spills over the grid lines */
 .duckduck-grid input:focus { outline: 2px solid var(--jp-brand-color1); outline-offset: -2px; }
 .duckduck-grid input:focus::selection { background: var(--jp-brand-color1); color: var(--jp-layout-color1); }
@@ -542,11 +573,110 @@ function setCell(cell, result) {
   });
 }
 
+// ---- the names a DataFrame could collide with ------------------------------------------------------------------
+
+// "cell 4": a cell by its place in the notebook (execution counts change, the order is what the reader sees)
+function cellLabel(notebook, cell) {
+  return `cell ${notebook.widgets.indexOf(cell) + 1}`;
+}
+
+// the DataFrames the notebook's SQL and table cells leave, except `except`'s own → [{name, label}]
+function cellNames(notebook, except) {
+  const out = [];
+  notebook.widgets.forEach(cell => {
+    if (cell === except || cell.model.type !== 'code') {
+      return;
+    }
+    const source = cell.model.sharedModel.getSource();
+    const meta = metaOf(cell);
+    if (meta && modeOf(source, meta) !== 'python') {
+      const name = nameOf(source, meta);
+      if (name) {
+        out.push({ name, label: cellLabel(notebook, cell) });
+      }
+    }
+  });
+  return out;
+}
+
+// what the notebook's Python cells set at their top level (read statically: works before anything ran) → {name: label}
+function pythonCellNames(notebook) {
+  const out = {};
+  notebook.widgets.forEach(cell => {
+    if (cell.model.type !== 'code') {
+      return;
+    }
+    const source = cell.model.sharedModel.getSource();
+    if (modeOf(source, metaOf(cell)) !== 'python') {
+      return;
+    }
+    for (const name of pythonNames(source)) {
+      if (!(name in out)) {
+        out[name] = cellLabel(notebook, cell);
+      }
+    }
+  });
+  return out;
+}
+
+// The kernel's own variables, asked of the local kernel with a silent request (nothing printed, no execution count,
+// nothing kept in history): {name: [frame | module | code | value, type name]}. base64 so the reply's repr can't be
+// misread. Kept a few seconds per notebook and dropped whenever a cell has run. The Glue kernels answer from their
+// own process, not the session's, so they're not asked — the notebook's own names still are checked there.
+const KERNEL_NAMES = new WeakMap();
+const KERNEL_NAMES_EXPR = "__import__('base64').b64encode(__import__('json').dumps({k: [('frame' if type(v).__name__ "
+  + "== 'DataFrame' else 'module' if type(v).__name__ == 'module' else 'code' if callable(v) else 'value'), "
+  + "type(v).__name__] for k, v in list(globals().items()) if not k.startswith('_') and k not in ('In', 'Out', "
+  + "'exit', 'quit', 'get_ipython')}).encode()).decode()";
+
+function knownKernelNames(notebook) {
+  const kept = KERNEL_NAMES.get(notebook);
+  return kept ? kept.names : null;
+}
+
+async function kernelNames(panel, maxAge = 3000) {
+  const notebook = panel.content;
+  const kept = KERNEL_NAMES.get(notebook);
+  if (kept && Date.now() - kept.at < maxAge) {
+    return kept.names;
+  }
+  const session = panel.sessionContext && panel.sessionContext.session;
+  const kernel = session && session.kernel;
+  if (!kernel || !isLocalDuck(panel)) {
+    return null;
+  }
+  try {
+    const future = kernel.requestExecute({
+      code: '', silent: true, store_history: false, user_expressions: { names: KERNEL_NAMES_EXPR }
+    });
+    const reply = await Promise.race([future.done,
+      new Promise((_, fail) => setTimeout(() => fail(new Error('the kernel is busy')), 2500))]);
+    const got = reply && reply.content && reply.content.user_expressions && reply.content.user_expressions.names;
+    if (!got || got.status !== 'ok') {
+      return kept ? kept.names : null;
+    }
+    const names = JSON.parse(atob(String(got.data['text/plain'] || '').replace(/^['"]|['"]$/g, '')));
+    KERNEL_NAMES.set(notebook, { at: Date.now(), names });
+    return names;
+  } catch (e) {
+    return kept ? kept.names : null;  // busy or gone: the notebook's own names are still checked
+  }
+}
+
+// is `value` a good name for `cell`'s DataFrame (except = the cell itself; own = the name it has now)?
+function nameCheck(panel, cell, value, own) {
+  const notebook = panel.content;
+  return checkName(value, {
+    own, cells: cellNames(notebook, cell), python: pythonCellNames(notebook), kernel: knownKernelNames(notebook)
+  });
+}
+
 // automatic DataFrame names (toggle.js autoNames): kept in each SQL cell's metadata, which the kernel reads
 function nameCells(notebook) {
   const cells = notebook.widgets.filter(cell => cell.model.type === 'code' && modeOf(cell.model.sharedModel.getSource(),
     metaOf(cell)) !== 'python' && metaOf(cell));
-  const names = autoNames(cells.map(cell => ({ source: cell.model.sharedModel.getSource(), meta: metaOf(cell) })));
+  const names = autoNames(cells.map(cell => ({ source: cell.model.sharedModel.getSource(), meta: metaOf(cell) })),
+    Object.keys(pythonCellNames(notebook)));
   cells.forEach((cell, i) => {
     const meta = metaOf(cell);
     if (isAuto(meta) && (meta.name !== names[i] || meta.auto !== true)) {
@@ -604,6 +734,224 @@ function tableBar(cell, panel) {
     `${rows} row${rows === 1 ? '' : 's'} × ${cols} column${cols === 1 ? '' : 's'}`;
 }
 
+// ---- the DataFrame's name, on the cell: ↳ DataFrame [name] (auto) ----------------------------------------------
+// It used to sit in the notebook's toolbar, far from the cell and showing only the active one. Now every SQL cell
+// carries its own, between the SQL and its result: click it to name the DataFrame (Enter / leaving the field saves,
+// Esc puts it back, empty = automatic again). A name another cell already leaves, a keyword, the notebook's own
+// duck / spark / pd or a module the kernel holds is refused — with a free name offered; one a Python cell also sets,
+// or a variable already in the kernel, is saved with a warning that says what it replaces.
+
+function sizeName(input) {
+  input.size = Math.max(4, (input.value || input.placeholder || '').length);  // monospace: one column a letter
+}
+
+// a cell's DataFrame renamed ('' → automatic again): the metadata only, the SQL untouched
+function renameCell(panel, cell, value) {
+  const source = cell.model.sharedModel.getSource();
+  const meta = metaOf(cell);
+  if (modeOf(source, meta) === 'python' || isTable(meta)) {
+    return;
+  }
+  const sql = convert(source, meta, modeOf(source, meta)); // a %%sql line moves into the metadata
+  sql.meta.name = value || null;
+  sql.meta.auto = !value;
+  setCell(cell, sql);
+  decorate(panel);
+}
+
+function showNameNote(bar, result) {
+  const msg = bar.querySelector('.duckduck-dfmsg');
+  const use = bar.querySelector('.duckduck-dfuse');
+  const level = result ? result.level : 'ok';
+  bar.classList.toggle('is-error', level === 'error');
+  bar.classList.toggle('is-warn', level === 'warn');
+  msg.className = 'duckduck-dfmsg ' + level;
+  msg.textContent = result && result.message ? result.message : '';
+  if (result && result.suggestion) {
+    use.hidden = false;
+    use.dataset.name = result.suggestion;
+    use.textContent = 'use ';
+    const code = document.createElement('code');
+    code.textContent = result.suggestion;
+    use.appendChild(code);
+  } else {
+    use.hidden = true;
+  }
+}
+
+function buildDfBar(panel, cell) {
+  const bar = document.createElement('div');
+  bar.className = 'duckduck-dfbar';
+  const arrow = document.createElement('span');
+  arrow.className = 'duckduck-dfarrow';
+  arrow.textContent = '↳';
+  const label = document.createElement('span');
+  label.className = 'duckduck-dflabel';
+  label.textContent = 'DataFrame';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'duckduck-dfname';
+  input.spellcheck = false;
+  input.placeholder = 'automatic';
+  input.setAttribute('aria-label', 'Name of the DataFrame this SQL cell leaves');
+  input.title = 'The DataFrame this cell leaves — use it by this name in the cells after it. Click to rename; '
+    + 'Enter saves, Esc cancels, empty = named after its table again.';
+  const auto = document.createElement('span');
+  auto.className = 'duckduck-dfauto';
+  auto.textContent = 'auto';
+  auto.title = 'Named after the table this SQL reads. Click the name to choose your own.';
+  const msg = document.createElement('span');
+  msg.className = 'duckduck-dfmsg';
+  const use = document.createElement('button');
+  use.type = 'button';
+  use.className = 'duckduck-dfuse';
+  use.hidden = true;
+  use.title = 'A name nothing else uses';
+  bar.append(arrow, label, input, auto, msg, use);
+
+  // the notebook's own mousedown would take the focus back to the cell; focusin still bubbles, and JupyterLab
+  // answers it by making this cell the active one in command mode without moving the focus
+  bar.addEventListener('mousedown', event => event.stopPropagation());
+  use.addEventListener('mousedown', event => event.preventDefault());  // keep the field's focus: no blur-commit first
+
+  const own = () => nameOf(cell.model.sharedModel.getSource(), metaOf(cell)) || '';
+  const check = () => nameCheck(panel, cell, input.value, own());
+  const live = () => {
+    sizeName(input);
+    showNameNote(bar, check());
+  };
+  const note = (result, ms) => {
+    bar.__note = result && { result, until: Date.now() + ms };
+    showNameNote(bar, result);
+    clearTimeout(bar.__noteTimer);
+    if (result) {
+      bar.__noteTimer = setTimeout(() => refreshBar(panel, cell), ms + 50);
+    }
+  };
+  // save what's typed, or refuse it; true when the field may be left
+  input.__commit = () => {
+    const value = input.value.trim();
+    if (value === input.__before) {
+      note(null, 0);
+      return true;  // nothing changed: an automatic name stays automatic
+    }
+    const result = check();
+    if (result.level === 'error') {
+      showNameNote(bar, result);
+      bar.classList.remove('shake');
+      void bar.offsetWidth;  // restart the animation
+      bar.classList.add('shake');
+      return false;
+    }
+    input.__before = value;
+    renameCell(panel, cell, value);
+    note(result.level === 'warn' ? result : null, 9000);
+    return true;
+  };
+  input.__revert = () => {
+    input.value = input.__before || '';
+    note(null, 0);
+    input.__leaving = true;
+    input.blur();
+  };
+  input.__enter = () => {
+    if (input.__commit()) {
+      input.__leaving = true;
+      input.blur();
+    }
+  };
+  input.addEventListener('focus', () => {
+    input.__before = input.value.trim();
+    input.__leaving = false;
+    input.select();
+    live();
+    kernelNames(panel).then(() => {
+      if (document.activeElement === input) {
+        live();  // now with the kernel's own variables
+      }
+    });
+  });
+  input.addEventListener('input', live);
+  input.addEventListener('blur', () => {
+    if (input.__leaving) {
+      input.__leaving = false;
+      refreshBar(panel, cell);
+      return;
+    }
+    if (!input.__commit()) {
+      // leaving with a refused name: the cell keeps the one it had, and says why
+      const refused = check();
+      input.value = input.__before || '';
+      note({ ...refused, message: `kept “${own()}” — ${refused.message}` }, 7000);
+    }
+    refreshBar(panel, cell);
+  });
+  use.addEventListener('click', () => {
+    input.value = use.dataset.name || '';
+    input.__before = null;  // a pick always saves
+    if (input.__commit()) {
+      input.__leaving = true;
+      input.blur();
+    }
+  });
+  return bar;
+}
+
+// the strip as the cell stands now (a timer may fire after the cell stopped being SQL)
+function refreshBar(panel, cell) {
+  if (cell.isDisposed || !cell.model) {
+    return;
+  }
+  const meta = metaOf(cell);
+  dfBar(panel, cell, !isTable(meta) && modeOf(cell.model.sharedModel.getSource(), meta) !== 'python');
+}
+
+// the strip under an SQL cell (removed from any other cell); refreshed by decorate(), never while you type in it
+function dfBar(panel, cell, sql) {
+  if (!cell.node) {
+    return;
+  }
+  const wrapper = cell.node.querySelector(':scope > .jp-Cell-inputWrapper')
+    || cell.node.querySelector('.jp-Cell-inputWrapper');
+  let bar = cell.node.querySelector(':scope > .duckduck-dfbar');
+  if (!sql || !wrapper) {
+    if (bar) {
+      bar.remove();
+    }
+    return;
+  }
+  if (!bar) {
+    bar = buildDfBar(panel, cell);
+  }
+  if (bar.previousElementSibling !== wrapper) {
+    wrapper.insertAdjacentElement('afterend', bar);  // between the SQL and its result
+  }
+  const input = bar.querySelector('.duckduck-dfname');
+  if (document.activeElement === input) {
+    return;
+  }
+  const source = cell.model.sharedModel.getSource();
+  const meta = metaOf(cell);
+  input.value = nameOf(source, meta) || '';
+  sizeName(input);
+  bar.classList.toggle('is-auto', isAuto(meta));
+  // a clash that stands (two cells leaving one name: the later run silently replaces the other) stays visible
+  const clash = cellNames(panel.content, cell).find(other => other.name === input.value);
+  if (clash) {
+    const taken = new Set([...cellNames(panel.content, null).map(c => c.name),
+      ...Object.keys(pythonCellNames(panel.content))]);
+    showNameNote(bar, {
+      level: 'error', suggestion: freeName(input.value, taken),
+      message: `${clash.label} leaves a DataFrame with this name too — the one that runs last replaces the other`
+    });
+  } else if (bar.__note && Date.now() < bar.__note.until) {
+    showNameNote(bar, bar.__note.result);
+  } else {
+    bar.__note = null;
+    showNameNote(bar, null);
+  }
+}
+
 function decorate(panel) {
   const notebook = panel.content;
   const python = notebook.codeMimetype || 'text/x-ipython';
@@ -619,10 +967,7 @@ function decorate(panel) {
     cell.toggleClass('duckduck-sql', sql);
     cell.toggleClass('duckduck-table', table);
     tableBar(cell, panel);
-    const prompt = cell.node.querySelector('.jp-InputPrompt');
-    if (prompt) {
-      prompt.setAttribute('data-duckduck-df', sql ? nameOf(source, meta) : '');
-    }
+    dfBar(panel, cell, sql);
     const mime = sql ? 'text/x-sql' : python;
     if (cell.model.mimeType !== mime) {
       cell.model.mimeType = mime;
@@ -645,32 +990,13 @@ class LanguageSwitch extends Widget {
       option.title = title;
       select.appendChild(option);
     });
-    const arrow = document.createElement('span');
-    arrow.className = 'duckduck-arrow';
-    arrow.textContent = '→';
-    const name = document.createElement('input');
-    name.type = 'text';
-    name.placeholder = 'automatic';
-    name.spellcheck = false;
-    name.title = 'The DataFrame this SQL cell leaves, for the PySpark cells after it — named after its table '
-      + 'until you type a name (empty: automatic again)';
-    name.setAttribute('aria-label', 'DataFrame name');
-    node.append(select, arrow, name);
+    node.append(select);  // the DataFrame's name lives on each SQL cell (dfBar), not up here
     super({ node });
     this.select = select;
-    this.name = name;
-    this.arrow = arrow;
     this.panel = panel;
     this.addClass('jp-HTMLSelect');
     this.addClass('jp-DefaultStyle');
     select.addEventListener('change', () => this.apply(select.value));
-    name.addEventListener('change', () => this.rename(name.value.trim()));
-    name.addEventListener('keydown', event => {
-      if (event.key === 'Enter') {
-        name.blur();
-      }
-      event.stopPropagation(); // typing a name isn't a notebook shortcut
-    });
     const notebook = panel.content;
     notebook.activeCellChanged.connect(this.refresh, this);
     let pending = null;
@@ -748,14 +1074,7 @@ class LanguageSwitch extends Widget {
     const mode = code ? modeOf(source, metaOf(cell)) : 'python';
     this.select.disabled = !cell;
     this.select.value = modeForPanel(this.panel, mode);  // show it in this kernel's own set
-    const sql = mode !== 'python';
-    this.select.classList.toggle('duckduck-on', sql);
-    this.name.hidden = this.arrow.hidden = !sql;
-    if (sql && document.activeElement !== this.name) {
-      const meta = metaOf(cell);
-      this.name.value = nameOf(source, meta) || '';
-      this.name.style.fontStyle = isAuto(meta) ? 'italic' : 'normal';
-    }
+    this.select.classList.toggle('duckduck-on', mode !== 'python');
   }
 
   apply(mode) {
@@ -780,28 +1099,6 @@ class LanguageSwitch extends Widget {
     decorate(this.panel);
     this.refresh();
     cell.editor && cell.editor.focus();
-  }
-
-  rename(value) {
-    const cell = this.panel.content.activeCell;
-    if (!cell || cell.model.type !== 'code') {
-      return;
-    }
-    const source = cell.model.sharedModel.getSource();
-    const meta = metaOf(cell);
-    if (modeOf(source, meta) === 'python') {
-      return;
-    }
-    if (value && (!NAME.test(value) || value.startsWith('__'))) {
-      this.name.value = nameOf(source, meta) || ''; // not a Python name: back to what it was
-      return;
-    }
-    const sql = convert(source, meta, modeOf(source, meta)); // a %%sql line moves into the metadata
-    sql.meta.name = value || null; // empty: automatic again
-    sql.meta.auto = !value;
-    setCell(cell, sql);
-    decorate(this.panel);
-    this.refresh();
   }
 }
 
@@ -1228,7 +1525,57 @@ function openGridEditor(opts) {
   note.textContent = 'Edit cells, rename headers, add/remove rows and columns. ↑ ↓ ← → Tab and Enter move between '
     + 'cells, Enter on the last row adds one, Ctrl/\u2318+Enter saves. A column whose values are all numbers becomes '
     + 'numeric; empty cells become None.';
-  m.body.append(wrap, note);
+  // the name is checked like an SQL cell's (nameCheck): another cell's DataFrame, a keyword, the notebook's own
+  // duck / spark / pd… are refused with a free name offered; a Python cell's or the kernel's variable is a warning
+  const nameNote = document.createElement('div');
+  nameNote.className = 'duckduck-gridname';
+  m.body.append(nameNote, wrap, note);
+  const gridPanel = gTracker && gTracker.currentWidget;
+  const ownName = opts.cell ? ((metaOf(opts.cell) || {}).name || null) : null;
+  function gridName() {
+    let result = gridPanel ? nameCheck(gridPanel, opts.cell || null, name.value, ownName)
+      : checkName(name.value, { own: ownName });
+    if (result.level === 'auto') {
+      result = { level: 'error', message: 'give the DataFrame a name', suggestion: null };
+    }
+    name.style.borderColor = result.level === 'error' ? 'var(--jp-error-color1)'
+      : result.level === 'warn' ? 'var(--jp-warn-color1)' : 'var(--jp-border-color2)';
+    use.disabled = result.level === 'error';
+    use.style.opacity = use.disabled ? '.5' : '';
+    use.style.cursor = use.disabled ? 'not-allowed' : 'pointer';
+    nameNote.textContent = '';
+    if (result.message) {
+      const text = document.createElement('span');
+      text.className = 'duckduck-dfmsg ' + result.level;
+      text.textContent = result.message;
+      nameNote.appendChild(text);
+    }
+    if (result.suggestion) {
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'duckduck-dfuse';
+      pick.textContent = 'use ';
+      const code = document.createElement('code');
+      code.textContent = result.suggestion;
+      pick.appendChild(code);
+      pick.onclick = () => {
+        name.value = result.suggestion;
+        gridName();
+        name.focus();
+      };
+      nameNote.appendChild(pick);
+    }
+    return result;
+  }
+  const first = gridName();
+  if (first.level === 'error' && first.suggestion && !opts.cell) {
+    name.value = first.suggestion;  // a new table starts on a free name, never on one that's taken
+    gridName();
+  }
+  name.addEventListener('input', gridName);
+  if (gridPanel) {
+    kernelNames(gridPanel).then(gridName);  // now with the kernel's own variables too
+  }
   const cellStyle = 'border:1px solid var(--jp-border-color2);padding:0';
   const inp = 'width:140px;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;padding:3px 6px;box-sizing:border-box';
   function render() {
@@ -1371,8 +1718,12 @@ function openGridEditor(opts) {
     focusAt(-1, columns.length - 1);  // the new column's name is what you type next
   };
   use.onclick = () => {
+    if (gridName().level === 'error') {
+      name.focus();
+      return;  // the note says why, and offers a free name
+    }
     const cols = columns.map((c, i) => String(c).trim() || ('col' + (i + 1)));
-    const nm = /^[A-Za-z_]\w*$/.test(String(name.value).trim()) ? String(name.value).trim() : 'df';
+    const nm = String(name.value).trim();
     if (opts.cell) {  // editing a table cell: the same cell takes the new rows, nothing is inserted
       setCell(opts.cell, tableCell(nm, cols, rows));
       const panel = gTracker && gTracker.currentWidget;
@@ -1463,6 +1814,27 @@ const plugin = {
       }
     });
     addStyle();
+    // a key typed into a cell's DataFrame name is the field's: handled here, in the capture phase on window, ahead
+    // of Lumino's own listener on document — so a, b, d d, x, m… type letters instead of editing the notebook
+    window.addEventListener('keydown', event => {
+      const target = event.target;
+      if (!target || !target.classList || !target.classList.contains('duckduck-dfname')) {
+        return;
+      }
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        target.__enter && target.__enter();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        target.__revert && target.__revert();
+      }
+    }, true);
+    NotebookActions.executed.connect((_, args) => {
+      if (args && args.notebook) {
+        KERNEL_NAMES.delete(args.notebook);  // a run may have set or removed variables
+      }
+    });
     // names settled just before a cell runs: JupyterLab emits this synchronously, then reads the cell's metadata
     // for the execute request — so a name the debounced decorate() hasn't caught up with yet is still right
     NotebookActions.executionScheduled.connect((_, args) => {
