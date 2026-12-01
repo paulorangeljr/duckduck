@@ -177,6 +177,13 @@ def render(result: Dict[str, Any]) -> Dict[str, str]:
     extras = ""
     if columns and rows:
         data = {"name": name, "columns": columns, "rows": rows, "more": bool(result.get("more"))}
+        # what lets the chart read every row in the kernel (charting.py): the frame's token, its size, and
+        # whether the name means anything there (a Python cell's shown frame has no name of its own)
+        for key in ("frame", "total"):
+            if result.get(key) is not None:
+                data[key] = result[key]
+        if result.get("plain"):
+            data["plain"] = True
         data_json = json.dumps(data, default=str).replace("<", "\\u003c")
         extras = f'<script type="application/json" class="duckduck-rows">{data_json}</script><script>{_VIEWER_JS}</script>'
     markup = f'{style}<div class="duckduck-sqlres"><div class="duckduck-note">{" · ".join(note)}</div>{table}{extras}</div>'
@@ -207,6 +214,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},1000);}
 function btn(l){var b=document.createElement('button');b.type='button';b.textContent=l;
 b.style.cssText='font:inherit;font-size:11px;padding:2px 8px;cursor:pointer;border:1px solid var(--jp-border-color2);'+
 'border-radius:4px;background:var(--jp-layout-color1);color:var(--jp-ui-font-color1)';return b;}
+function nv(v){if(v===null||v===undefined||v==='')return NaN;return Number(v);}
 function numCol(i){var any=false;for(var k=0;k<rows.length;k++){var v=rows[k][i];
 if(v===null||v===undefined||v==='')continue;if(isNaN(Number(v)))return false;any=true;}return any;}
 var bar=document.createElement('div');bar.className='duckduck-bar';
@@ -321,8 +329,16 @@ n.style.cssText='font:inherit;font-size:12px;width:100%;padding:3px 5px;border:1
 'var(--jp-border-color2);border-radius:4px;background:var(--jp-layout-color0);color:var(--jp-ui-font-color1)';
 return n;}
 var thr=num('none'),ymin=num('min'),ymax=num('max');
+// Rows: the ones shown in this output, or every row of the DataFrame — read in the kernel, which sends back only
+// what the chart draws (charting.py). Offered when there are more rows than shown and the extension can reach a
+// kernel that still has the frame (its token, or an SQL cell's name).
+var ALLFN=window.__duckduckChartAll,ALL=null,PENDING=null,CACHE={};
+var srcSel=null;
+if(ALLFN&&data.more&&(data.frame||!data.plain)){srcSel=sel();
+opt(srcSel,'shown','Shown rows ('+rows.length.toLocaleString()+')');
+opt(srcSel,'all','Every row'+(data.total?' ('+Number(data.total).toLocaleString()+')':''));}
 // every control fills its row, so the panel reads as one column of settings
-[tSel,aSel,xSel,ySel,palSel,bktSel].forEach(function(s){s.style.width='100%';s.style.padding='3px 4px';});
+[tSel,aSel,xSel,ySel,palSel,bktSel,srcSel].forEach(function(s){if(s){s.style.width='100%';s.style.padding='3px 4px';}});
 var dBtn=btn(CJ?'⬇ PNG':'⬇ SVG');
 var ePin=window.__duckduckChartImage?btn('📌 Add to notebook'):null;  // persist as an image in a markdown cell
 if(ePin)ePin.title='Save this exact chart as an image cell in the notebook';
@@ -338,10 +354,12 @@ side.style.cssText='flex:0 0 212px;width:212px;border:1px solid var(--jp-border-
 'padding:11px 12px;background:var(--jp-layout-color0);max-height:560px;overflow:auto';
 left.appendChild(cap);left.appendChild(host);
 wrap.appendChild(left);wrap.appendChild(side);m.body.appendChild(wrap);
+var rSrc=srcSel?row('Rows',srcSel,'Chart the rows shown in this output, or every row of the DataFrame — '+
+'counted, summed and bucketed in the kernel, which sends back only what the chart draws'):null;
 var gData=group('Data'),rType=row('Type',tSel),rX=row('X',xSel),rY=row('Y',ySel),
 rAgg=row('Count/agg',aSel,'Collapse the rows by X: count them, or sum / average Y'),
 rBkt=row('Bucket',bktSel,'Group the timestamps by hour, day, week, month or year');
-[rType,rX,rY,rAgg,rBkt].forEach(function(r){gData.appendChild(r);});
+[rSrc,rType,rX,rY,rAgg,rBkt].forEach(function(r){if(r)gData.appendChild(r);});
 side.appendChild(gData);
 var gLook=null,gAxis=null,rPal,rVal,rLeg,rGrid,rSmooth,rZero,rLog,rThr,rRange;
 if(CJ){gLook=group('Look');
@@ -384,11 +402,15 @@ gray:['#d1d5db','#9ca3af','#6b7280','#4b5563','#374151','#1f2937','#111827','#03
 rainbow:['#e11d48','#ea580c','#ca8a04','#16a34a','#0891b2','#2563eb','#7c3aed','#db2777']};
 function selY(){return [Number(ySel.value||(ySel.options[0]||{}).value||0)];}
 // group the rows by the X value → one point per category: count rows, or sum/avg a numeric Y
-function grouped(xi,yi,agg){var m2={},order=[];
+function grouped(xi,yi,agg){
+if(ALL&&ALL.kind==='category')return ALL.rows.map(function(r){return {k:r[0],v:val(agg,r[1],r[2],r[3])};});
+var m2={},order=[];
 rows.forEach(function(r){var k=String(r[xi]==null?'':r[xi]);
-if(!Object.prototype.hasOwnProperty.call(m2,k)){m2[k]={s:0,c:0};order.push(k);}
-m2[k].c++;if(agg==='sum'||agg==='avg'){var n=Number(r[yi]);if(!isNaN(n))m2[k].s+=n;}});
-return order.map(function(k){var gg=m2[k];return {k:k,v:agg==='count'?gg.c:agg==='avg'?(gg.c?gg.s/gg.c:0):gg.s};});}
+if(!Object.prototype.hasOwnProperty.call(m2,k)){m2[k]={s:0,c:0,cy:0};order.push(k);}
+m2[k].c++;if(agg==='sum'||agg==='avg'){var n=nv(r[yi]);if(!isNaN(n)){m2[k].s+=n;m2[k].cy++;}}});
+return order.map(function(k){var gg=m2[k];return {k:k,v:val(agg,gg.c,gg.cy,gg.s)};});}
+// one group's value: how many rows, or the sum / average of the ones that had a number
+function val(agg,n,ny,ys){return agg==='count'?n:agg==='avg'?(ny?ys/ny:0):(ys||0);}
 function numOf(input){if(!input||input.value==='')return null;var v=Number(input.value);return isFinite(v)?v:null;}
 function fmt(v){if(v===null||!isFinite(v))return '';var a=Math.abs(v);
 if(a!==0&&(a>=1e5||a<1e-3))return v.toExponential(1);return (Math.round(v*1000)/1000).toString();}
@@ -456,18 +478,21 @@ if(type==='time'){
 // Count/agg applies to the time value too: Count rows / Sum / Average of Y per timestamp (None = raw).
 function warn(msg){host.innerHTML='<div style="padding:18px;color:var(--jp-ui-font-color2);font-size:12px">'+
 msg+'</div>';cap.textContent='';if(chart){chart.destroy();chart=null;}}
-var xr=rows.map(function(r){return toTime(r[xi]);});
-if(!xr.some(function(t){return !isNaN(t);})){
+var xr=ALL?[]:rows.map(function(r){return toTime(r[xi]);});
+if(!ALL&&!xr.some(function(t){return !isNaN(t);})){
 warn('Couldn’t read dates in <b>'+h(cols[xi])+'</b> — pick a date/time column for X.');return;}
 var unit=bktSel.value,eagg=(agg==='none')?'count':agg,doAgg=(agg!=='none'||unit!=='none');
 var pts;
-if(doAgg){var gm={},order=[];  // group rows into time buckets (or the exact timestamp), then count / sum / avg
+if(ALL&&ALL.kind==='time'){pts=ALL.rows.map(function(r){return {x:r[0],y:val(eagg,r[1],r[2],r[3])};})
+.filter(function(p){return isFinite(p.y);});}
+else if(ALL&&ALL.kind==='timeraw'){pts=ALL.rows.map(function(r){return {x:r[0],y:r[1]};});}
+else if(doAgg){var gm={},order=[];  // group rows into time buckets (or the exact timestamp), then count / sum / avg
 rows.forEach(function(r){var t=toTime(r[xi]);if(isNaN(t))return;var b=unit==='none'?t:bucketStart(t,unit);
-if(!Object.prototype.hasOwnProperty.call(gm,b)){gm[b]={s:0,c:0};order.push(b);}
-gm[b].c++;if(eagg==='sum'||eagg==='avg'){var n=Number(r[yi]);if(!isNaN(n))gm[b].s+=n;}});
-pts=order.map(function(b){var g=gm[b];return {x:Number(b),y:eagg==='count'?g.c:eagg==='avg'?(g.c?g.s/g.c:0):g.s};})
+if(!Object.prototype.hasOwnProperty.call(gm,b)){gm[b]={s:0,c:0,cy:0};order.push(b);}
+gm[b].c++;if(eagg==='sum'||eagg==='avg'){var n=nv(r[yi]);if(!isNaN(n)){gm[b].s+=n;gm[b].cy++;}}});
+pts=order.map(function(b){var g=gm[b];return {x:Number(b),y:val(eagg,g.c,g.cy,g.s)};})
 .filter(function(p){return isFinite(p.y);}).sort(function(a,b){return a.x-b.x;});}
-else{pts=rows.map(function(r,i){return {x:xr[i],y:Number(r[yi])};})
+else{pts=rows.map(function(r,i){return {x:xr[i],y:nv(r[yi])};})
 .filter(function(p){return !isNaN(p.x)&&!isNaN(p.y);}).sort(function(a,b){return a.x-b.x;});}
 if(!pts.length){warn(!doAgg
 ?'<b>'+h(cols[yi])+'</b> has no numbers — pick a numeric Y, or set <b>Count/agg = Count</b> (or a Bucket) to plot rows over time.'
@@ -484,7 +509,8 @@ o.plugins.tooltip={callbacks:{title:function(it){return it.length?tfmt(it[0].par
 cfg={type:'line',data:{datasets:[{label:(doAgg&&eagg==='count')?'Count':cols[yi],data:pts,borderColor:PAL[0],
 backgroundColor:'rgba(37,99,235,.18)',borderWidth:2,pointRadius:2,fill:false,tension:smoothCb.checked?.35:0}]},options:o};
 }else if(type==='scatter'){
-var sp=rows.map(function(r){return {x:Number(r[xi]),y:Number(r[yi])};}).filter(function(p){return !isNaN(p.x)&&!isNaN(p.y);});
+var sp=ALL?ALL.rows.map(function(r){return {x:r[0],y:r[1]};})
+:rows.map(function(r){return {x:nv(r[xi]),y:nv(r[yi])};}).filter(function(p){return !isNaN(p.x)&&!isNaN(p.y);});
 cfg={type:'scatter',data:{datasets:[{label:cols[yi]+' vs '+cols[xi],data:sp,backgroundColor:PAL[0]}]},options:cart()};
 }else if(isCat){
 var gp=grouped(xi,yi,agg==='none'?'count':agg).filter(function(o){return isFinite(o.v);});
@@ -500,8 +526,10 @@ scales:(type==='radar'||type==='polarArea')?{r:{beginAtZero:true,suggestedMin:0}
 }else{
 var labels,vals;
 if(agg!=='none'){var g2=grouped(xi,yi,agg);labels=g2.map(function(o){return o.k;});vals=g2.map(function(o){return o.v;});}
+else if(ALL&&ALL.kind==='raw'){labels=ALL.rows.map(function(r){return r[0];});
+vals=ALL.rows.map(function(r){return r[1];});}
 else{labels=rows.map(function(r){return String(r[xi]==null?'':r[xi]);});
-vals=rows.map(function(r){var n=Number(r[yi]);return isNaN(n)?null:n;});}
+vals=rows.map(function(r){var n=nv(r[yi]);return isNaN(n)?null:n;});}
 var isBar=(type==='bar'||type==='hbar');
 cfg={type:cjsType,data:{labels:labels,datasets:[{label:cols[yi],data:vals,
 backgroundColor:isBar?labels.map(function(_,i){return PAL[i%PAL.length];}):'rgba(37,99,235,.2)',
@@ -515,6 +543,7 @@ host.innerHTML='';host.style.position='relative';host.style.height='440px';
 var cv=document.createElement('canvas');host.appendChild(cv);
 if(chart)chart.destroy();
 chart=new CJ(cv.getContext('2d'),cfg);
+if(ALL){cap.textContent+=' · every row ('+Number(ALL.total).toLocaleString()+')'+(ALL.note?' — '+ALL.note:'');}
 }catch(e){host.textContent='Couldn’t draw this — try other columns.';}}
 function drawSvg(){try{
 var type=tSel.value,xi=Number(xSel.value),yis=selY(),agg=aSel.value;
@@ -547,7 +576,7 @@ var labels,series;
 if(agg!=='none'&&type!=='scatter'){var gp=grouped(xi,yis[0],agg);
 labels=gp.map(function(d){return d.k;});series=[gp.map(function(d){return d.v;})];}
 else{labels=rows.map(function(r){return String(r[xi]==null?'':r[xi]);});
-series=yis.map(function(yi){return rows.map(function(r){var n=Number(r[yi]);return isNaN(n)?null:n;});});}
+series=yis.map(function(yi){return rows.map(function(r){var n=nv(r[yi]);return isNaN(n)?null:n;});});}
 var vals=[].concat.apply([],series).filter(function(v){return v!==null;});
 var ymax=Math.max.apply(null,vals.concat([0])),ymin=Math.min.apply(null,vals.concat([0]));if(ymax===ymin)ymax=ymin+1;
 function Y(v){return T+ph-(v-ymin)/(ymax-ymin)*ph;}
@@ -555,7 +584,7 @@ for(var t=0;t<=5;t++){var vv=ymin+(ymax-ymin)*t/5,yy=Y(vv);g+=ln(L,yy,L+pw,yy,gd
 g+=ln(L,T,L,T+ph,ax)+ln(L,Y(0),L+pw,Y(0),ax);
 var n=labels.length||1,band=pw/n,step=Math.ceil(n/18);
 if(type==='scatter'){
-var xn=rows.map(function(r){var x=Number(r[xi]);return isNaN(x)?null:x;}),xs=xn.filter(function(v){return v!==null;});
+var xn=rows.map(function(r){var x=nv(r[xi]);return isNaN(x)?null:x;}),xs=xn.filter(function(v){return v!==null;});
 var xmax=Math.max.apply(null,xs),xmin=Math.min.apply(null,xs);if(xmax===xmin)xmax=xmin+1;
 function X(v){return L+(v-xmin)/(xmax-xmin)*pw;}
 for(var t2=0;t2<=5;t2++){var xv=xmin+(xmax-xmin)*t2/5;g+=tx(X(xv),T+ph+16,fmt(xv),mut);}
@@ -577,8 +606,34 @@ if(series.length>1){var lx=L+6;yis.forEach(function(yi,si){g+='<rect x="'+lx+'" 
 PAL[si%PAL.length]+'"/>'+tx(lx+14,T+11,cols[yi],ink,'start');lx+=cols[yi].length*7+34;});}
 host.innerHTML=g+'</svg>';
 }catch(e){host.textContent='Couldn’t draw this — try other columns.';}}
-function draw(){relevant();if(CJ){drawCjs();}else{drawSvg();}}
-[tSel,aSel,xSel,ySel,logCb,valCb,legCb,gridCb,palSel,zeroCb,smoothCb,thr,bktSel,ymin,ymax].forEach(function(el){el.addEventListener('change',draw);el.addEventListener('input',draw);});
+function paint(){if(CJ){drawCjs();}else{drawSvg();}}
+// what the kernel must send for these settings, or null when the shown rows are used
+function want(){if(!srcSel||srcSel.value!=='all')return null;
+var t=tSel.value,xi=Number(xSel.value),yi=selY()[0],agg=aSel.value,unit=bktSel.value;
+var isCat=(t==='pie'||t==='doughnut'||t==='polarArea'||t==='radar'),kind;
+if(t==='scatter')kind='scatter';else if(t==='time')kind=(agg==='none'&&unit==='none')?'timeraw':'time';
+else if(isCat||agg!=='none')kind='category';else kind='raw';
+var eagg=agg==='none'?'count':agg;
+var needY=(kind==='scatter'||kind==='raw'||kind==='timeraw'||eagg==='sum'||eagg==='avg');
+return {frame:data.frame||null,name:data.plain?null:name,kind:kind,x:xi,xname:cols[xi],
+y:needY?yi:null,yname:needY?cols[yi]:null,agg:eagg,unit:kind==='time'?unit:'none'};}
+function waiting(text,err){if(chart){chart.destroy();chart=null;}cap.textContent='';
+host.innerHTML='<div style="padding:18px;font-size:12px;color:var(--jp-'+(err?'error-color1':'ui-font-color2')+
+')">'+h(text)+'</div>';}
+function draw(){relevant();var w=want();
+m.title.textContent='Chart — '+name+(w?' (every row)':(data.more?' (shown rows)':''));
+if(!w){ALL=null;PENDING=null;paint();return;}
+var key=JSON.stringify(w);
+if(CACHE[key]){ALL=CACHE[key];PENDING=null;paint();return;}
+ALL=null;PENDING=key;waiting('⏳ Reading every row in the kernel…');
+Promise.resolve(ALLFN(box,w)).then(function(ans){
+if(ans&&!ans.error)CACHE[key]=ans;
+if(PENDING!==key)return;  // the settings changed meanwhile: a newer request draws
+PENDING=null;
+if(!ans||ans.error){waiting((ans&&ans.error)||'The kernel didn’t answer.',true);return;}
+ALL=ans;paint();},
+function(e){if(PENDING===key){PENDING=null;waiting(String((e&&e.message)||e),true);}});}
+[srcSel,tSel,aSel,xSel,ySel,logCb,valCb,legCb,gridCb,palSel,zeroCb,smoothCb,thr,bktSel,ymin,ymax].forEach(function(el){if(!el)return;el.addEventListener('change',draw);el.addEventListener('input',draw);});
 dBtn.onclick=function(){
 if(CJ){if(chart){var a=document.createElement('a');a.href=chart.toBase64Image();a.download=name+'.png';
 document.body.appendChild(a);a.click();document.body.removeChild(a);}}
@@ -720,8 +775,11 @@ def frame_result(frame: Any, options: Dict[str, Any]) -> Dict[str, Any]:
     if show and columns:
         head = frame.head(show + 1)
         rows = [[_frame_cell(v) for v in row] for row in head.itertuples(index=False, name=None)]
+    from . import charting
+
     return {"name": name, "engine": "duckdb", "columns": columns, "rows": rows[:show],
-            "more": len(rows) > show, "show": show, "views": list(options.get("views") or [])}
+            "more": len(rows) > show, "show": show, "views": list(options.get("views") or []),
+            "frame": charting.keep(frame), "total": int(len(frame))}
 
 
 def dataframe_display(frame: Any, rows: int = 200) -> Optional[Dict[str, str]]:
@@ -740,8 +798,10 @@ def dataframe_display(frame: Any, rows: int = 200) -> Optional[Dict[str, str]]:
         data = [[_frame_cell(v) for v in row] for row in head.itertuples(index=False, name=None)]
     except Exception:  # noqa: BLE001 — an odd frame (object columns, a broken __len__…): leave it to pandas
         return None
+    from . import charting
+
     return render({"name": DEFAULT_NAME, "columns": columns, "rows": data, "show": len(data),
-                   "more": total > len(data), "total": total, "plain": True})
+                   "more": total > len(data), "total": total, "plain": True, "frame": charting.keep(frame)})
 
 
 __all__ = ["DEFAULT_NAME", "END", "HEADER", "MARK", "METADATA_KEY", "SqlCellError", "dataframe_display",

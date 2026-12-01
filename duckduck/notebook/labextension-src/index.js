@@ -663,6 +663,58 @@ async function kernelNames(panel, maxAge = 3000) {
   }
 }
 
+// ---- the chart's "Rows: Every row": the kernel reduces the whole DataFrame to what the chart draws ---------------
+// The output's chart builder (sqlcells._VIEWER_JS) calls window.__duckduckChartAll(outputNode, spec). The spec goes to
+// duckduck.notebook.charting.answer in a silent request (user_expressions: nothing printed, no execution count,
+// nothing in the history), base64 both ways; the answer is a few summary rows or a capped sample, never the frame.
+// Only the local DuckDB kernel has the frame in its own process (the Glue kernels' frames live in a remote session).
+function utf8ToBase64(text) {
+  let binary = '';
+  new TextEncoder().encode(text).forEach(byte => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary);
+}
+
+function base64ToUtf8(text) {
+  return new TextDecoder().decode(Uint8Array.from(atob(text), ch => ch.charCodeAt(0)));
+}
+
+async function chartEveryRow(node, spec) {
+  const panel = (gTracker && node && gTracker.find(p => p.node.contains(node))) || (gTracker && gTracker.currentWidget);
+  if (!panel) {
+    return { error: 'No notebook holds this output.' };
+  }
+  if (!isLocalDuck(panel)) {
+    return { error: 'Every row is read by the local DuckDB kernel — this notebook runs on another kernel, so the '
+      + 'chart uses the rows shown.' };
+  }
+  const session = panel.sessionContext && panel.sessionContext.session;
+  const kernel = session && session.kernel;
+  if (!kernel) {
+    return { error: 'The kernel isn’t running — start it and run the cell again.' };
+  }
+  const expression = "__import__('duckduck.notebook.charting', fromlist=['answer']).answer('"
+    + utf8ToBase64(JSON.stringify(spec)) + "', globals())";
+  try {
+    const future = kernel.requestExecute({
+      code: '', silent: true, store_history: false, user_expressions: { chart: expression }
+    });
+    const reply = await Promise.race([future.done, new Promise((_, fail) => setTimeout(
+      () => fail(new Error('The kernel is busy (a cell is still running) — try again when it’s idle.')), 120000))]);
+    const got = reply && reply.content && reply.content.user_expressions && reply.content.user_expressions.chart;
+    if (!got) {
+      return { error: 'The kernel didn’t answer.' };
+    }
+    if (got.status !== 'ok') {
+      return { error: `${got.ename || 'Error'}: ${got.evalue || 'the kernel couldn’t read the DataFrame'}` };
+    }
+    return JSON.parse(base64ToUtf8(String(got.data['text/plain'] || '').replace(/^['"]|['"]$/g, '')));
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+}
+
 // is `value` a good name for `cell`'s DataFrame (except = the cell itself; own = the name it has now)?
 function nameCheck(panel, cell, value, own) {
   const notebook = panel.content;
@@ -1757,6 +1809,7 @@ const plugin = {
     gPanel = tablesPanel;
     // the output's ✎ Edit button (in _VIEWER_JS, sandboxed from this module) reaches the editable grid through
     // this global — the extension runs in the JupyterLab page, so it can read the kernel's rows and insert a cell
+    window.__duckduckChartAll = (node, spec) => chartEveryRow(node, spec);
     window.__duckduckEditGrid = payload => {
       const p = payload || {};
       openGridEditor({
