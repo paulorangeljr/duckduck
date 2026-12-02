@@ -362,8 +362,8 @@ def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_du
             page.keyboard.press("Shift+Enter")
             result = frame.locator(".duckduck-sqlres").first
             result.locator("table").wait_for(timeout=120000)
-            assert "hosts_df = spark.sql" in result.inner_text()
-            assert "temp views from DataFrames: hosts" in result.inner_text()
+            info = result.locator(".duckduck-info").get_attribute("title")  # how it was made: behind the ⓘ
+            assert "hosts_df = spark.sql" in info and "temp views from DataFrames: hosts" in info
             sql_cell = frame.locator(".jp-Cell.duckduck-sql").first
             assert "%%sql" not in sql_cell.locator(".cm-content").inner_text()
             # its name sits on the cell itself, under the SQL
@@ -385,7 +385,7 @@ def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_du
             page.keyboard.press("Enter")
             frame.locator(".jp-Cell.jp-mod-active .cm-content").click()
             page.keyboard.press("Shift+Enter")
-            frame.locator(".duckduck-sqlres", has_text="counts = spark.sql").wait_for(timeout=60000)
+            frame.locator('.duckduck-sqlres .duckduck-info[title^="counts = spark.sql"]').wait_for(timeout=60000)
             # back to PySpark: the cell becomes the code it stood for
             sql_cell.click()
             frame.locator(".duckduck-langswitch select").select_option("python")
@@ -466,7 +466,11 @@ def test_session_code_leaves_the_dataframe_and_reads_dataframes_as_views():
     assert (before, kind, after) == ("hello\n", "result", "")
     assert result["rows"] == [["linux", 2], ["windows", None]] and result["views"] == ["hosts"]
     shown = sqlcells.render(result)
-    assert "<th" in shown["text/html"] and "counts</code> = spark.sql" in shown["text/html"]
+    # how it was made sits behind the ⓘ (a title), not on a line of its own above the table
+    assert "<th" in shown["text/html"] and 'class="duckduck-info"' in shown["text/html"]
+    assert "counts = spark.sql(…) — also in _sqldf" in shown["text/html"]
+    assert "temp views from DataFrames: hosts" in shown["text/html"]
+    assert "</code> = spark.sql" not in shown["text/html"]
     assert "linux\t2" in shown["text/plain"]
     with pytest.raises(sqlcells.SqlCellError):
         sqlcells.session_code("%%sql", "  ")
@@ -579,7 +583,8 @@ def test_frame_result_and_render_for_the_local_duckdb_kernel():
     assert result["engine"] == "duckdb" and [c[0] for c in result["columns"]] == ["os", "n"]
     assert result["rows"] == [["linux", 2.0], ["windows", None]]  # a NaN count becomes null, not NaN
     shown = sqlcells.render(result)
-    assert "counts</code> = duck.sql" in shown["text/html"] and "<th" in shown["text/html"]
+    assert "counts = duck.sql(…)" in shown["text/html"] and "<th" in shown["text/html"]
+    assert "2 rows × 2 columns" in shown["text/html"]  # the size, plainly
     nothing = sqlcells.frame_result(frame, {"name": "df", "show": 0})
     assert nothing["rows"] == [] and nothing["more"] is False
 

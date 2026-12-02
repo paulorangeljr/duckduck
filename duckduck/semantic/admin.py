@@ -197,6 +197,8 @@ class SQLConsole:
             "cache": {**self.cache_status(), "used": used, "skipped": not cache},
             "pushdown": pushdown.to_dict() if pushdown is not None else None,
             "types": types,  # DuckDB's type of each column, in order
+            # SQL that ran but probably isn't what was meant: `host os` is `host AS os` (a missing comma)
+            "hints": [] if language == "kql" else _missing_commas(query),
             # "Stop and show": the sources read only partly — the answer covers the rows read, not the table
             "stopped": stopped, **extra,
         }
@@ -488,6 +490,15 @@ def _params_of(fn: Any) -> List[Dict[str, Any]]:
         out.append({"name": p.name, "required": p.default is inspect.Parameter.empty, "type": kind,
                     "default": None if p.default is inspect.Parameter.empty else repr(p.default)})
     return out
+
+
+def _missing_commas(query: str) -> List[Dict[str, str]]:
+    try:
+        from ..sqlhints import missing_commas
+
+        return missing_commas(query)
+    except Exception:  # noqa: BLE001 — a hint must never fail the query it describes
+        return []
 
 
 def _json_rows(df: Any) -> List[List[Any]]:

@@ -142,21 +142,29 @@ def _value(v: Any) -> str:
 def render(result: Dict[str, Any]) -> Dict[str, str]:
     """One SQL cell's answer → ``{"text/html": …, "text/plain": …}``."""
     name, columns, rows = result.get("name", DEFAULT_NAME), result.get("columns") or [], result.get("rows") or []
-    if result.get("plain"):
-        # a pandas DataFrame shown in the kernel (not an SQL cell): a neutral note, no "= duck.sql(…)".
+    ncols = len(columns)
+    info: List[str] = []  # how the result was made — behind the ⓘ, not a line of its own above every table
+    via = {"duckduck": "reader.sql", "duckdb": "duck.sql"}.get(result.get("engine"), "spark.sql")
+    if result.get("plain") or result.get("total") is not None:
+        # the size, plainly: N rows × M columns (· first n shown)
         total = int(result.get("total", len(rows)))
-        ncols = len(columns)
         note = [f"{total:,} row{'s' if total != 1 else ''} × {ncols} column{'s' if ncols != 1 else ''}"
                 + (f" · first {len(rows)} shown" if result.get("more") else "")]
+    elif not columns:
+        note = ["no columns (a statement, not a query)"]
     else:
-        via = {"duckduck": "reader.sql", "duckdb": "duck.sql"}.get(result.get("engine"), "spark.sql")
-        note = [f"<code>{html.escape(name)}</code> = {via}(…)" + ("" if name == "_sqldf" else " · also <code>_sqldf</code>")]
+        note = [f"first {len(rows)} rows" if result.get("more") else f"{len(rows)} row{'s' if len(rows) != 1 else ''}"]
+    if not result.get("plain"):
+        info.append(f"{name} = {via}(…)" + ("" if name == "_sqldf" else " — also in _sqldf"))
         if result.get("views"):
-            note.append("temp views from DataFrames: " + ", ".join(f"<code>{html.escape(v)}</code>" for v in result["views"]))
-        if not columns:
-            note.append("no columns (a statement, not a query)")
-        elif result.get("show"):
-            note.append(f"first {len(rows)} rows" if result.get("more") else f"{len(rows)} row{'s' if len(rows) != 1 else ''}")
+            info.append("temp views from DataFrames: " + ", ".join(result["views"]))
+    icon = (f' <span class="duckduck-info" tabindex="0" title="{html.escape(chr(10).join(info))}">ⓘ</span>'
+            if info else "")
+    # SQL that runs but probably doesn't say what was meant (a missing comma: `host os` is `host AS os`): a ⚠ next
+    # to the ⓘ, the messages on hover — the result stays as clean as the ⓘ keeps it
+    messages = [h.get("message", "") for h in (result.get("hints") or []) if h.get("message")]
+    warn = (f' <span class="duckduck-hint" tabindex="0" title="{html.escape(chr(10).join(messages))}" '
+            f'aria-label="{html.escape(chr(10).join(messages))}">⚠</span>' if messages else "")
     head = "".join(f'<th title="{html.escape(t)}">{html.escape(c)}<div class="duckduck-type">{html.escape(t)}</div></th>'
                    for c, t in columns)
     body = "".join("<tr>" + "".join(f"<td>{_value(v)}</td>" for v in r) + "</tr>" for r in rows)
@@ -169,7 +177,10 @@ def render(result: Dict[str, Any]) -> Dict[str, str]:
              ".duckduck-bar{display:flex;gap:6px;margin:2px 0 6px}.duckduck-bar button{font:inherit;font-size:11px;"
              "padding:2px 8px;cursor:pointer;border:1px solid var(--jp-border-color2);border-radius:4px;"
              "background:var(--jp-layout-color1);color:var(--jp-ui-font-color1)}.duckduck-bar button:hover"
-             "{border-color:var(--jp-brand-color1)}</style>")
+             "{border-color:var(--jp-brand-color1)}.duckduck-info{cursor:help;margin-left:2px;"
+             "color:var(--jp-ui-font-color2)}.duckduck-info:hover,.duckduck-info:focus{color:var(--jp-brand-color1);"
+             "outline:none}.duckduck-hint{cursor:help;margin-left:4px;color:var(--jp-warn-color1)}"
+             ".duckduck-hint:hover,.duckduck-hint:focus{outline:none;filter:brightness(1.2)}</style>")
     table = (f'<div class="duckduck-scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
              if columns and result.get("show") else "")
     # the result data for the Expand modal / CSV / Excel buttons (the viewer script injects the toolbar). Only the
@@ -186,9 +197,11 @@ def render(result: Dict[str, Any]) -> Dict[str, str]:
             data["plain"] = True
         data_json = json.dumps(data, default=str).replace("<", "\\u003c")
         extras = f'<script type="application/json" class="duckduck-rows">{data_json}</script><script>{_VIEWER_JS}</script>'
-    markup = f'{style}<div class="duckduck-sqlres"><div class="duckduck-note">{" · ".join(note)}</div>{table}{extras}</div>'
+    markup = (f'{style}<div class="duckduck-sqlres"><div class="duckduck-note">{" · ".join(note)}{icon}{warn}</div>'
+              f'{table}{extras}</div>')
     plain_head = note[0] if result.get("plain") else f"{name} = {via}(…)"
-    plain = [plain_head, "\t".join(c for c, _ in columns)]
+    plain = [plain_head] + [f"! {h.get('message', '')}" for h in (result.get("hints") or [])]
+    plain += ["\t".join(c for c, _ in columns)]
     plain += ["\t".join("null" if v is None else str(v) for v in r) for r in rows]
     return {"text/html": markup, "text/plain": "\n".join(plain)}
 
@@ -224,8 +237,8 @@ var eEdit=window.__duckduckEditGrid?btn('✎ Edit'):null;  // only in the embedd
 eCsv.title=eXls.title='Download the '+rows.length+' shown row'+(rows.length===1?'':'s')+more;
 bar.appendChild(eExp);bar.appendChild(eChart);if(eEdit)bar.appendChild(eEdit);bar.appendChild(eCsv);bar.appendChild(eXls);
 box.insertBefore(bar,box.firstChild);
-if(eEdit){eEdit.title='Edit these rows into a new DataFrame';
-eEdit.onclick=function(){window.__duckduckEditGrid({name:name,columns:cols,rows:rows});};}
+if(eEdit){eEdit.title='Edit these rows: kept as steps over this DataFrame, applied again whenever it changes';
+eEdit.onclick=function(){window.__duckduckEditGrid({name:name,columns:cols,rows:rows,types:(data.columns||[]).map(function(c){return c[1];}),frame:data.frame||null,plain:!!data.plain,more:!!data.more,node:box});};}
 function cell(v){if(v===null||v===undefined)return '';v=String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 eCsv.onclick=function(){var o=[cols.map(cell).join(',')];rows.forEach(function(r){o.push(r.map(cell).join(','));});
 dl('﻿'+o.join('\r\n'),'text/csv;charset=utf-8',name+'.csv');};
@@ -658,6 +671,8 @@ METADATA_KEY = "duckduck"
 
 #: a cell whose rows live in its metadata, edited in the grid instead of written as pandas code
 TABLE_LANGUAGE = "table"
+#: a cell holding edits made in the grid as steps over a live DataFrame (compiled to DuckDB SQL by the extension)
+EDITS_LANGUAGE = "edits"
 
 
 def _numeric_column(rows: Any, index: int) -> bool:
@@ -706,6 +721,14 @@ def from_metadata(code: str, cell_meta: Optional[Dict[str, Any]]) -> str:
         name = options.get("name")
         name = name if isinstance(name, str) and _NAME.match(name) else DEFAULT_NAME
         return table_code(name, options.get("columns"), options.get("rows"))
+    if isinstance(options, dict) and options.get("language") == EDITS_LANGUAGE:
+        # edits recorded in the grid: the extension compiled them to DuckDB SQL over the source DataFrame (by
+        # name), kept in the metadata next to the steps; the cell's own text is only a one-line summary
+        name = options.get("name") if isinstance(options.get("name"), str) and _NAME.match(options["name"]) else None
+        sql = options.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            return "raise RuntimeError('this edits cell has no SQL — open ✎ Edit and save it again')"
+        return header_for(name) + "\n" + sql
     if not isinstance(options, dict) or options.get("language") != "sql":
         return code
     lines = code.splitlines()
@@ -779,7 +802,7 @@ def frame_result(frame: Any, options: Dict[str, Any]) -> Dict[str, Any]:
 
     return {"name": name, "engine": "duckdb", "columns": columns, "rows": rows[:show],
             "more": len(rows) > show, "show": show, "views": list(options.get("views") or []),
-            "frame": charting.keep(frame), "total": int(len(frame))}
+            "frame": charting.keep(frame), "total": int(len(frame)), "hints": list(options.get("hints") or [])}
 
 
 def dataframe_display(frame: Any, rows: int = 200) -> Optional[Dict[str, str]]:

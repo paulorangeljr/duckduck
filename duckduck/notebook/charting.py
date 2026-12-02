@@ -297,4 +297,49 @@ def answer(encoded: str, namespace: Optional[Dict[str, Any]] = None) -> str:
         return _encode({"error": f"Couldn’t read every row: {type(exc).__name__}: {exc}"})
 
 
-__all__ = ["ChartError", "KEEP", "MAX_GROUPS", "MAX_POINTS", "answer", "chart_data", "find", "keep"]
+def name_of(encoded_token: str, namespace: Optional[Dict[str, Any]] = None) -> str:
+    """The variable that holds the DataFrame an output showed (by the output's token) → ``{"name": …}`` (``None``
+    when nothing does: a temporary like ``df.head()``). The grid's edits are steps over that name, so they can
+    apply again to whatever it holds later. Base64 JSON both ways; never raises."""
+    try:
+        token = base64.b64decode(encoded_token).decode("utf-8")
+        frame = find(token, None, None)
+        name = None
+        if frame is not None:
+            for key, value in (namespace or {}).items():
+                if value is frame and not key.startswith("_") and key not in ("In", "Out"):
+                    name = key
+                    break
+        return _encode({"name": name})
+    except Exception as exc:  # noqa: BLE001
+        return _encode({"name": None, "error": f"{type(exc).__name__}: {exc}"})
+
+
+#: rows and columns a hover preview shows (it is a glance, not a table)
+PREVIEW_ROWS = 5
+PREVIEW_COLUMNS = 12
+
+
+def preview(encoded_name: str, namespace: Optional[Dict[str, Any]] = None, rows: int = PREVIEW_ROWS) -> str:
+    """The SQL cells' hover preview of a DataFrame named in the query: its columns (and dtypes), its first rows and
+    its size — read from the kernel's namespace by name, base64 JSON both ways. Anything that isn't a pandas
+    DataFrame there → ``{"missing": true}``; never raises."""
+    try:
+        from .sqlcells import _frame_cell
+
+        name = base64.b64decode(encoded_name).decode("utf-8")
+        frame = (namespace or {}).get(name)
+        if not _is_frame(frame):
+            return _encode({"name": name, "missing": True})
+        columns = list(frame.columns)
+        head = frame.iloc[:rows, :PREVIEW_COLUMNS]
+        return _encode({
+            "name": name, "total": int(len(frame)), "width": len(columns),
+            "columns": [[str(c), str(t)] for c, t in zip(columns[:PREVIEW_COLUMNS], list(frame.dtypes)[:PREVIEW_COLUMNS])],
+            "rows": [[_frame_cell(v) for v in row] for row in head.itertuples(index=False, name=None)],
+        })
+    except Exception as exc:  # noqa: BLE001 — a hover must never fail loudly
+        return _encode({"error": f"{type(exc).__name__}: {exc}"})
+
+
+__all__ = ["ChartError", "KEEP", "MAX_GROUPS", "MAX_POINTS", "answer", "chart_data", "find", "keep", "name_of", "preview"]

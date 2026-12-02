@@ -199,6 +199,9 @@ def _kernel_class() -> Any:
         def _handle_sql_code(self, lines: Any) -> Optional[str]:
             try:
                 header, sql = sqlcells.split_cell(list(lines))
+                from ..sqlhints import missing_commas
+
+                self._duckduck_hints = missing_commas(sql)  # shown with this cell's result, below
                 return sqlcells.session_code(header, sql)
             except sqlcells.SqlCellError as exc:
                 self._send_error_output(str(exc))
@@ -210,6 +213,7 @@ def _kernel_class() -> Any:
                 return super()._send_output(output)
             for kind, piece in sqlcells.split_output(text):
                 if kind == "result":
+                    piece = {**piece, "hints": getattr(self, "_duckduck_hints", None) or []}
                     # tag the output with the result's columns, so SQL-cell autocomplete can offer them
                     self.send_response(self.iopub_socket, "display_data",
                                        {"data": sqlcells.render(piece),
@@ -315,6 +319,9 @@ def run_local(duck: Any, user_ns: Dict[str, Any], header: str, sql: str) -> Dict
         raise NameError("duck isn't defined: this kernel sets it up automatically — restart the kernel, or run "
                         "duck = DuckAPI().auto_register()")
     query = _interpolate(query, user_ns)  # {{ python_var }} → its value as a SQL literal
+    from ..sqlhints import missing_commas
+
+    options["hints"] = missing_commas(query)  # `host os` is `host AS os`: said next to the result
     views = _register_frames(duck, user_ns, query)
     frame = duck.sql(query).df()
     user_ns[options["name"]] = frame

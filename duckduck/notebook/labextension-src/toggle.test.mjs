@@ -1,7 +1,7 @@
 // node toggle.test.mjs — the switch's conversions and the automatic DataFrame names (run by tests/test_notebook.py)
 import assert from 'node:assert/strict';
-import { autoNames, baseName, checkName, convert, freeName, modeOf, nameOf, parseTableCode, pythonNames, tableCell,
-  tableCode, toPython, toSql } from './toggle.js';
+import { autoNames, baseName, checkName, convert, editsCell, editsDiff, editsSql, editsSummary, freeName,
+  keyCandidates, modeOf, nameOf, parseTableCode, pythonNames, tableCell, tableCode, toPython, toSql } from './toggle.js';
 
 const sql = (source, extra) => ({ source, meta: { language: 'sql', engine: 'spark', name: null, auto: true, ...extra } });
 
@@ -117,5 +117,41 @@ assert.equal(checkName('fresh', ctx).suggestion, null);
 assert.deepEqual(autoNames([sql('SELECT * FROM db.orders')], ['orders']), ['orders_2']);
 assert.deepEqual(autoNames([sql('SELECT * FROM db.orders', { name: 'orders' })], ['orders']), ['orders']);
 assert.deepEqual(autoNames([sql('SELECT * FROM db.duck')]), ['duck_2']);
+
+// grid edits as steps: what changed becomes operations over the source DataFrame, compiled to DuckDB SQL
+{
+  const original = { columns: ['host', 'os', 'risk', 'tmp'], types: ['object', 'object', 'int64', 'int64'],
+    rows: [['web-01', 'linux', 91, 1], ['db-02', 'windows', 78, 2], ['api-03', 'linux', 55, 3]] };
+  const final = { columns: ['host', 'platform', 'risk', 'note'], colFrom: [0, 1, 2, null],
+    rows: [['web-01', 'linux', 91, 'hi'], ['db-02', 'windows', '99', ''], ['new-01', '', '5', '']], rowFrom: [0, 1, null] };
+  assert.deepEqual(keyCandidates(original.columns, original.rows), ['host', 'risk', 'tmp']);  // os repeats
+  const stage = editsDiff(original, final, 'host');
+  assert.deepEqual(stage.ops.map(o => o.op), ['delete', 'set', 'add_column', 'drop', 'rename', 'add_row']);
+  assert.deepEqual(stage.ops[0], { op: 'delete', match: { host: 'api-03' } });
+  assert.deepEqual(stage.ops[1], { op: 'set', column: 'risk', match: { host: 'db-02' }, value: '99' });
+  assert.equal(stage.types.risk, 'BIGINT');
+  // untouched numbers typed back as text are not changes; no key → the whole row finds it
+  const none = editsDiff(original, { columns: original.columns, colFrom: [0, 1, 2, 3],
+    rows: original.rows.map(r => r.map(String)), rowFrom: [0, 1, 2] });
+  assert.equal(none.ops.length, 0);
+  const whole = editsDiff(original, { columns: original.columns, colFrom: [0, 1, 2, 3], rows: original.rows.slice(1),
+    rowFrom: [1, 2] });
+  assert.deepEqual(whole.ops, [{ op: 'delete', match: { host: 'web-01', os: 'linux', risk: 91, tmp: 1 } }]);
+  const text = editsSql('hosts', [stage]);
+  assert.match(text, /^-- ✎ edits of hosts/);
+  assert.match(text, /NOT \("host" IS NOT DISTINCT FROM 'api-03'\)/);
+  assert.match(text, /EXCLUDE \("tmp"\) RENAME \("os" AS "platform"\)/);
+  assert.match(editsSummary([stage]), /1 row deleted/);
+  // a cell keeps its stages; the switch shows the SQL they compile to, or that SQL from pandas — never a table
+  const cell = editsCell('hosts_edited', 'hosts', [stage]);
+  assert.equal(modeOf(cell.source, cell.meta), 'edits');
+  assert.equal(nameOf(cell.source, cell.meta), 'hosts_edited');
+  assert.match(cell.source, /^# ✎ hosts_edited — edits of hosts: /);
+  const asSql = convert(cell.source, cell.meta, 'duckdb');
+  assert.deepEqual(asSql.meta, { language: 'sql', engine: 'duckdb', name: 'hosts_edited', auto: false });
+  assert.equal(asSql.source, cell.meta.sql);
+  assert.ok(convert(cell.source, cell.meta, 'python').source.startsWith('hosts_edited = duck.sql("""\n-- ✎ edits'));
+  assert.deepEqual(convert(cell.source, cell.meta, 'table'), cell);
+}
 
 console.log('ok');

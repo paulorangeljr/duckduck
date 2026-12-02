@@ -114,6 +114,8 @@ button.verdict.pop { animation: fbpop .28s ease; }
 .connok { color: var(--good-ink); font-weight: 600; white-space: nowrap; }
 .pushdown { margin: 8px 0; border-left: 3px solid var(--good); padding: 4px 10px; }
 .stoppednote { margin: 8px 0; border-left: 3px solid var(--warn); padding: 4px 10px; font-size: 13px; }
+.hinticon { color: var(--warn); cursor: help; margin-left: 6px; font-size: 13px; }
+.hinticon:hover, .hinticon:focus { outline: none; filter: brightness(1.2); }
 th .ctype { display: block; font-weight: 400; font-size: 11px; color: var(--muted, #888); text-transform: none;
   letter-spacing: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pushdown.warn { border-left-color: var(--warn); }
@@ -2677,7 +2679,7 @@ function drawSqlResult(r) {
       ? `Ran on <b>${esc(tr.service)}</b> as KQL<span class="routepill">native ADX</span>` : `Translated to SQL<span class="routepill">KQL → SQL</span>`}</summary>
       <pre class="log mono">${esc(tr.sql)}</pre>${tr.route !== "native" ? `<button class="mini" type="button" id="sqlastext" title="Switch the editor to SQL with this query">Open as SQL</button>` : ""}</details>` : "";
   $("#sqlresult").innerHTML = `<div class="card sqlres">` + trHtml + (r.error ? `<p class="error">${esc(r.error)}</p>` :
-    `<div class="resbar"><span class="muted small">${r.row_count.toLocaleString()} row${r.row_count === 1 ? "" : "s"} · ${r.columns.length} column${r.columns.length === 1 ? "" : "s"} · ${r.elapsed_ms} ms${r.truncated ? " · first " + rows.length.toLocaleString() + " shown here" : ""}</span>
+    `<div class="resbar"><span class="muted small">${r.row_count.toLocaleString()} row${r.row_count === 1 ? "" : "s"} · ${r.columns.length} column${r.columns.length === 1 ? "" : "s"} · ${r.elapsed_ms} ms${r.truncated ? " · first " + rows.length.toLocaleString() + " shown here" : ""}</span>${(r.hints || []).length ? `<span class="hinticon" tabindex="0" title="${esc(r.hints.map(hh => hh.message).join("\n"))}" aria-label="${esc(r.hints.map(hh => hh.message).join("\n"))}">⚠</span>` : ""}
       ${cacheNote(r.cache)}<span class="grow"></span>${r.columns.length ? `<button class="secondary" type="button" id="sqlexpand" title="Open the result full screen: search, sort, every row, CSV">⤢ Expand</button>` : ""}</div>${stoppedNote(r.stopped)}${pushdownNote(r.pushdown, "ran", r.result_id ? "ran:" + r.result_id : null)}${table(rows, 500, Object.fromEntries(r.columns.map((c, i) => [c, (r.types || [])[i]])))}`) +
     ((r.log || []).length ? `<details${r.error || r.debug ? " open" : ""}><summary>${r.debug ? "Debug log" : "What went to each source (push-down)"}</summary><pre class="log mono">${esc(r.log.join("\n"))}</pre></details>` : "") + `</div>`;
 }

@@ -53,6 +53,9 @@ export function modeOf(source, meta) {
   if (isTable(meta)) {
     return TABLE;
   }
+  if (isEdits(meta)) {
+    return EDITS;
+  }
   if (isSql(meta)) {
     return meta.engine === 'duckduck' ? 'duckduck' : meta.engine === 'duckdb' ? 'duckdb' : 'sql';
   }
@@ -65,7 +68,7 @@ export function modeOf(source, meta) {
 
 // the DataFrame an SQL cell leaves (null for a PySpark cell)
 export function nameOf(source, meta) {
-  if (isTable(meta)) {
+  if (isTable(meta) || isEdits(meta)) {
     return meta.name || DEFAULT_NAME;
   }
   if (isSql(meta)) {
@@ -231,6 +234,18 @@ export function autoNames(cells, reserved = []) {
 }
 
 export function convert(source, meta, mode) {
+  if (isEdits(meta)) {
+    // edits recorded as steps: themselves, the SQL they compile to (an SQL cell), or that SQL run from pandas
+    const name = meta.name || DEFAULT_NAME;
+    const sql = meta.sql || editsSql(meta.source, meta.stages || []);
+    if (mode === 'python') {
+      return { source: `${name} = duck.sql("""\n${sql}\n""").df()\n${name}`, meta: null };
+    }
+    if (mode === 'sql' || mode === 'duckdb' || mode === 'duckduck') {
+      return { source: sql, meta: { language: 'sql', engine: 'duckdb', name, auto: false } };
+    }
+    return { source: source || '', meta };
+  }
   if (mode === TABLE) {
     return toTable(source, meta);
   }
@@ -626,4 +641,308 @@ export function checkName(value, ctx = {}) {
     return { level: 'warn', suggestion: suggest(), message: `hides Python's built-in “${name}”` };
   }
   return { level: 'ok', message: '', suggestion: null };
+}
+
+
+// ---- edits recorded as steps over a live DataFrame ---------------------------------------------------------------
+// The grid's ✎ Edit no longer has to freeze the rows it shows: what changed between the rows it opened with and the
+// rows it closes with becomes operations — rows deleted, cells changed, columns dropped, renamed or added, rows added —
+// and those compile to DuckDB SQL over the source DataFrame by name, so they apply again to whatever it holds when the
+// cell runs. A cell keeps them as stages (each ✎ Edit adds one; the last can be undone):
+//   "duckduck": {"language": "edits", "name", "source", "stages": [{key, types, ops}], "sql"}
+// Rows are found by a key column whose shown values are unique (keyCandidates), else by the whole row.
+
+export const EDITS = 'edits';
+
+export function isEdits(meta) {
+  return !!meta && meta.language === EDITS;
+}
+
+// a pandas dtype (as an output names it) → the DuckDB type a typed value is cast to
+export function duckType(dtype) {
+  const t = String(dtype || '').toLowerCase();
+  if (/^u?int\d*$/.test(t)) {
+    return 'BIGINT';
+  }
+  if (/^float\d*$/.test(t)) {
+    return 'DOUBLE';
+  }
+  if (t === 'bool' || t === 'boolean') {
+    return 'BOOLEAN';
+  }
+  if (/^datetime64\[\w+,/.test(t)) {
+    return 'TIMESTAMPTZ';
+  }
+  if (/^datetime64/.test(t)) {
+    return 'TIMESTAMP';
+  }
+  return 'VARCHAR';
+}
+
+export function quoteName(name) {
+  return '"' + String(name).replace(/"/g, '""') + '"';
+}
+
+function sqlText(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+function blank(value) {
+  return value === null || value === undefined || value === '';
+}
+
+// a value as a literal of a column's DuckDB type (an empty cell is NULL; a number stays bare in a number column)
+export function typedLiteral(value, type) {
+  if (blank(value)) {
+    return 'NULL';
+  }
+  if (typeof value === 'object') {
+    return sqlText(JSON.stringify(value));
+  }
+  if (type === 'VARCHAR' || !type) {
+    return sqlText(value);
+  }
+  if ((type === 'BIGINT' || type === 'DOUBLE') && typeof value === 'number' && isFinite(value)) {
+    return String(value);
+  }
+  if (type === 'BOOLEAN' && typeof value === 'boolean') {
+    return value ? 'TRUE' : 'FALSE';
+  }
+  return `CAST(${sqlText(value)} AS ${type})`;
+}
+
+function same(a, b) {
+  if (blank(a) && blank(b)) {
+    return true;
+  }
+  if (blank(a) || blank(b)) {
+    return false;
+  }
+  const x = Number(a);
+  const y = Number(b);
+  if (String(a).trim() !== '' && String(b).trim() !== '' && isFinite(x) && isFinite(y)) {
+    return x === y;
+  }
+  return String(a) === String(b);
+}
+
+// columns whose shown values are all present and all different: they can find a row on their own
+export function keyCandidates(columns, rows) {
+  return (columns || []).filter((_, ci) => {
+    const seen = new Set();
+    for (const row of rows || []) {
+      const v = row[ci];
+      if (blank(v) || typeof v === 'object' || seen.has(String(v))) {
+        return false;
+      }
+      seen.add(String(v));
+    }
+    return (rows || []).length > 0;
+  });
+}
+
+// the values that find one original row: its key's, or (no key, or a key that repeats here) the whole row's
+function matchOf(original, ri, key) {
+  const row = original.rows[ri];
+  const ki = key ? original.columns.indexOf(key) : -1;
+  if (ki >= 0 && !blank(row[ki])) {
+    const value = String(row[ki]);
+    const repeats = original.rows.filter(r => String(r[ki]) === value).length > 1;
+    if (!repeats) {
+      return { [key]: row[ki] };
+    }
+  }
+  const match = {};
+  original.columns.forEach((column, ci) => {
+    if (typeof row[ci] !== 'object' || row[ci] === null) {
+      match[column] = row[ci] === undefined ? null : row[ci];
+    }
+  });
+  return match;
+}
+
+function inferType(values) {
+  const present = values.filter(v => !blank(v));
+  if (present.length && present.every(v => String(v).trim() !== '' && isFinite(Number(v)))) {
+    return present.every(v => Number.isInteger(Number(v))) ? 'BIGINT' : 'DOUBLE';
+  }
+  return 'VARCHAR';
+}
+
+// What changed between the rows the grid opened with and the rows it closes with, as operations.
+//   original: {columns: [name], types: [pandas dtype], rows: [[value]]}
+//   final:    {columns: [name], colFrom: [original column index | null], rows: [[value]], rowFrom: [original row index | null]}
+//   key:      a column of original that finds a row (keyCandidates), or null for the whole row
+// → a stage {key, types: {column: DuckDB type}, ops}, ops in the order they apply:
+//   delete {match} · set {column, match, value} · add_column {column, type, values: [{match, value}]}
+//   · drop {column} · rename {from, to} · add_row {values}
+export function editsDiff(original, final, key = null) {
+  const types = {};
+  original.columns.forEach((column, ci) => {
+    types[column] = duckType((original.types || [])[ci]);
+  });
+  const ops = [];
+  const keptRows = new Set(final.rowFrom.filter(i => i !== null && i !== undefined));
+  original.rows.forEach((_, ri) => {
+    if (!keptRows.has(ri)) {
+      ops.push({ op: 'delete', match: matchOf(original, ri, key) });
+    }
+  });
+  final.rows.forEach((row, fi) => {
+    const ri = final.rowFrom[fi];
+    if (ri === null || ri === undefined) {
+      return;
+    }
+    final.columns.forEach((_, fc) => {
+      const oc = final.colFrom[fc];
+      if (oc === null || oc === undefined || same(original.rows[ri][oc], row[fc])) {
+        return;
+      }
+      ops.push({ op: 'set', column: original.columns[oc], match: matchOf(original, ri, key), value: row[fc] });
+    });
+  });
+  final.columns.forEach((column, fc) => {
+    if (final.colFrom[fc] !== null && final.colFrom[fc] !== undefined) {
+      return;
+    }
+    const values = [];
+    final.rows.forEach((row, fi) => {
+      const ri = final.rowFrom[fi];
+      if (ri !== null && ri !== undefined && !blank(row[fc])) {
+        values.push({ match: matchOf(original, ri, key), value: row[fc] });
+      }
+    });
+    const type = inferType(final.rows.map(row => row[fc]));
+    types[column] = type;
+    ops.push({ op: 'add_column', column, type, values });
+  });
+  const keptCols = new Set(final.colFrom.filter(i => i !== null && i !== undefined));
+  original.columns.forEach((column, oc) => {
+    if (!keptCols.has(oc)) {
+      ops.push({ op: 'drop', column });
+    }
+  });
+  final.columns.forEach((column, fc) => {
+    const oc = final.colFrom[fc];
+    if (oc !== null && oc !== undefined && original.columns[oc] !== column) {
+      ops.push({ op: 'rename', from: original.columns[oc], to: column });
+    }
+  });
+  final.rows.forEach((row, fi) => {
+    if (final.rowFrom[fi] !== null && final.rowFrom[fi] !== undefined) {
+      return;
+    }
+    const values = {};
+    final.columns.forEach((column, fc) => {
+      if (!blank(row[fc])) {
+        const oc = final.colFrom[fc];
+        values[column] = { value: row[fc], type: oc === null || oc === undefined ? types[column] : types[original.columns[oc]] };
+      }
+    });
+    if (Object.keys(values).length) {
+      ops.push({ op: 'add_row', values });
+    }
+  });
+  return { key: key || null, types, ops };
+}
+
+function matchSql(match, types) {
+  const parts = Object.entries(match).map(([column, value]) =>
+    `${quoteName(column)} IS NOT DISTINCT FROM ${typedLiteral(value, types[column])}`);
+  return parts.length ? parts.join(' AND ') : 'FALSE';
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+// one stage → its CTEs (deleted → changed → reshaped → added), each read by the next
+function stageSql(stage, input, suffix) {
+  const types = stage.types || {};
+  const ctes = [];
+  let from = input;
+  const step = (name, comment, body) => {
+    ctes.push(`-- ${comment}\n${name}${suffix} AS (\n${body}\n)`);
+    from = name + suffix;
+  };
+  const deletes = stage.ops.filter(o => o.op === 'delete');
+  if (deletes.length) {
+    step('deleted', plural(deletes.length, 'row') + ' deleted',
+      `  SELECT * FROM ${from}\n  WHERE ` + deletes.map(o => `NOT (${matchSql(o.match, types)})`).join('\n    AND '));
+  }
+  const sets = stage.ops.filter(o => o.op === 'set');
+  const adds = stage.ops.filter(o => o.op === 'add_column');
+  if (sets.length || adds.length) {
+    const byColumn = new Map();
+    sets.forEach(o => {
+      if (!byColumn.has(o.column)) {
+        byColumn.set(o.column, []);
+      }
+      byColumn.get(o.column).push(o);
+    });
+    const replace = [...byColumn.entries()].map(([column, list]) =>
+      `CASE ${list.map(o => `WHEN ${matchSql(o.match, types)} THEN ${typedLiteral(o.value, types[column])}`).join(' ')}`
+      + ` ELSE ${quoteName(column)} END AS ${quoteName(column)}`);
+    const extra = adds.map(o => (o.values.length
+      ? `CASE ${o.values.map(v => `WHEN ${matchSql(v.match, types)} THEN ${typedLiteral(v.value, o.type)}`).join(' ')} END`
+      : `CAST(NULL AS ${o.type})`) + ` AS ${quoteName(o.column)}`);
+    const star = replace.length ? `* REPLACE (\n    ${replace.join(',\n    ')}\n  )` : '*';
+    const said = [sets.length ? plural(sets.length, 'cell') + ' changed' : '',
+      adds.length ? plural(adds.length, 'column') + ' added' : ''].filter(Boolean).join(', ');
+    step('changed', said, `  SELECT ${star}${extra.length ? ',\n    ' + extra.join(',\n    ') : ''}\n  FROM ${from}`);
+  }
+  const drops = stage.ops.filter(o => o.op === 'drop');
+  const renames = stage.ops.filter(o => o.op === 'rename');
+  if (drops.length || renames.length) {
+    const said = [drops.length ? 'dropped ' + drops.map(o => o.column).join(', ') : '',
+      renames.length ? 'renamed ' + renames.map(o => `${o.from} → ${o.to}`).join(', ') : ''].filter(Boolean).join('; ');
+    step('reshaped', said, '  SELECT *'
+      + (drops.length ? ` EXCLUDE (${drops.map(o => quoteName(o.column)).join(', ')})` : '')
+      + (renames.length ? ` RENAME (${renames.map(o => `${quoteName(o.from)} AS ${quoteName(o.to)}`).join(', ')})` : '')
+      + ` FROM ${from}`);
+  }
+  const rows = stage.ops.filter(o => o.op === 'add_row');
+  if (rows.length) {
+    step('added', plural(rows.length, 'row') + ' added', `  SELECT * FROM ${from}\n` + rows.map(o =>
+      '  UNION ALL BY NAME SELECT ' + Object.entries(o.values).map(([column, v]) =>
+        `${typedLiteral(v.value, v.type)} AS ${quoteName(column)}`).join(', ')).join('\n'));
+  }
+  return { ctes, from };
+}
+
+// every stage, in order, over the source DataFrame (by its name: whatever it holds when the cell runs)
+export function editsSql(source, stages) {
+  const ctes = [];
+  let from = source && NAME.test(source) ? source : quoteName(source || DEFAULT_NAME);
+  (stages || []).forEach((stage, i) => {
+    const out = stageSql(stage, from, (stages.length > 1 ? `_${i + 1}` : ''));
+    ctes.push(...out.ctes);
+    from = out.from;
+  });
+  const head = `-- ✎ edits of ${source}, recorded in the grid — applied to ${source} as it is when this cell runs`;
+  return ctes.length ? `${head}\nWITH\n${ctes.join(',\n')}\nSELECT * FROM ${from}` : `${head}\nSELECT * FROM ${from}`;
+}
+
+// what the stages do, in a few words (the cell's card)
+export function editsSummary(stages) {
+  const n = { delete: 0, set: 0, add_column: 0, drop: 0, rename: [], add_row: 0 };
+  (stages || []).forEach(stage => stage.ops.forEach(o => {
+    if (o.op === 'rename') {
+      n.rename.push(`${o.from} → ${o.to}`);
+    } else if (o.op in n) {
+      n[o.op] += 1;
+    }
+  }));
+  return [n.delete ? plural(n.delete, 'row') + ' deleted' : '', n.set ? plural(n.set, 'cell') + ' changed' : '',
+    ...n.rename, n.drop ? plural(n.drop, 'column') + ' dropped' : '', n.add_column ? plural(n.add_column, 'column') + ' added' : '',
+    n.add_row ? plural(n.add_row, 'row') + ' added' : ''].filter(Boolean).join(' · ') || 'no changes';
+}
+
+export function editsCell(name, source, stages) {
+  const nm = NAME.test(String(name || '')) ? String(name) : DEFAULT_NAME;
+  const list = (stages || []).filter(stage => stage.ops.length);
+  return {
+    source: `# ✎ ${nm} — edits of ${source}: ${editsSummary(list)}`,
+    meta: { language: EDITS, name: nm, source, stages: list, sql: editsSql(source, list) },
+  };
 }

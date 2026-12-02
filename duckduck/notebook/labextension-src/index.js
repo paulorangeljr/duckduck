@@ -15,14 +15,19 @@
 // arrives as SQL ({sql}) when the cell it goes to is an SQL cell, or the switch was last set to SQL.
 import { autocompletion, moveCompletionSelection } from '@codemirror/autocomplete';
 import { Prec } from '@codemirror/state';
-import { keymap } from '@codemirror/view';
+import { hoverTooltip, keymap } from '@codemirror/view';
 import { EditorExtensionRegistry, IEditorExtensionRegistry } from '@jupyterlab/codemirror';
 import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook';
 import { LabIcon } from '@jupyterlab/ui-components';
 import { Widget } from '@lumino/widgets';
 import { Chart, registerables } from 'chart.js';
-import { KEY, NAME, autoNames, checkName, convert, freeName, isAuto, isTable, modeOf, nameOf, pythonNames,
-  tableCell } from './toggle';
+import { EDITS, KEY, NAME, autoNames, checkName, convert, editsCell, editsDiff, editsSummary, freeName, isAuto,
+  isEdits, isTable, keyCandidates, modeOf, nameOf, pythonNames, tableCell } from './toggle';
+
+// a cell that reads as a card, its editor hidden: a table (rows in the metadata) or edits recorded as steps
+function isCard(meta) {
+  return isTable(meta) || isEdits(meta);
+}
 
 // the cell-language switch differs per kernel. The local DuckDB kernel is plain Python + DuckDB SQL (pandas);
 // the Glue kernels have PySpark, Spark SQL, and duckduck (reader.sql). modesFor(panel) picks the set.
@@ -80,7 +85,18 @@ const STYLE = `
 .duckduck-tc-icon { color: var(--jp-brand-color1); font-size: 14px; line-height: 1; }
 .duckduck-tc-name { font-family: var(--jp-code-font-family); font-size: 13px; font-weight: 600;
   color: var(--jp-ui-font-color1); }
-.duckduck-tc-size { font-size: 11px; color: var(--jp-ui-font-color2); }
+.duckduck-tc-size { font-size: 11px; color: var(--jp-ui-font-color2); min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.duckduck-tablecard.is-edits { border-left-color: var(--duckduck-sql); }
+.duckduck-tablecard.is-edits .duckduck-tc-icon { color: var(--duckduck-sql); }
+.duckduck-tc-src { font-family: var(--jp-code-font-family); color: var(--jp-ui-font-color1); }
+.duckduck-tablebtn:disabled { opacity: .45; cursor: not-allowed; }
+.duckduck-gridmode { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 11.5px;
+  color: var(--jp-ui-font-color2); margin: 0 0 8px; padding: 6px 8px; border-radius: 4px;
+  background: var(--jp-layout-color2); }
+.duckduck-gridmode label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.duckduck-gridmode code { font-family: var(--jp-code-font-family); color: var(--jp-ui-font-color1); }
+.duckduck-gridmode select { font: inherit; font-size: 11.5px; }
 .duckduck-tablebtn { font: inherit; font-size: 11px; padding: 3px 10px; cursor: pointer; border-radius: 4px;
   border: 1px solid var(--jp-border-color2); background: var(--jp-layout-color1); color: var(--jp-ui-font-color1); }
 .duckduck-tablebtn:hover { border-color: var(--jp-brand-color1); color: var(--jp-brand-color1); }
@@ -114,6 +130,15 @@ const STYLE = `
 .duckduck-gridname { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 0 0 8px;
   font-size: 11.5px; }
 .duckduck-gridname:empty { display: none; }
+.duckduck-preview { padding: 7px 9px; font-size: 11.5px; max-width: 620px; color: var(--jp-ui-font-color1); }
+.duckduck-preview-head { margin: 0 0 6px; color: var(--jp-ui-font-color2); }
+.duckduck-preview-head code { font-weight: 700; color: var(--jp-ui-font-color0); }
+.duckduck-preview table { border-collapse: collapse; font-family: var(--jp-code-font-family); font-size: 11px; }
+.duckduck-preview th, .duckduck-preview td { padding: 2px 7px; text-align: left; white-space: nowrap;
+  border-bottom: 1px solid var(--jp-border-color2); }
+.duckduck-preview th div { font-weight: normal; color: var(--jp-ui-font-color2); font-size: 10px; }
+.duckduck-preview-null { color: var(--jp-ui-font-color3); }
+.duckduck-preview-more { margin-top: 4px; color: var(--jp-ui-font-color2); }
 /* the cell you are on, drawn inside its borders — the browser's default ring spills over the grid lines */
 .duckduck-grid input:focus { outline: 2px solid var(--jp-brand-color1); outline-offset: -2px; }
 .duckduck-grid input:focus::selection { background: var(--jp-brand-color1); color: var(--jp-layout-color1); }
@@ -715,6 +740,180 @@ async function chartEveryRow(node, spec) {
   }
 }
 
+// ---- hovering a DataFrame's name in an SQL cell: a glance at it --------------------------------------------------
+// Point at `orders` in `SELECT … FROM orders` and a small card shows its columns, first rows and size. First from the
+// output of the cell that leaves it (its result JSON — instant, no kernel), else from the local kernel, asked only
+// about a name it holds as a DataFrame (a silent request; kept until a cell runs). A name nothing holds shows nothing.
+const PREVIEWS = new WeakMap();  // notebook → Map(name → preview)
+
+// a silent request to the local kernel: one base64-JSON expression of duckduck.notebook.charting → its answer
+async function askKernel(panel, expression, ms = 4000) {
+  const session = panel && panel.sessionContext && panel.sessionContext.session;
+  const kernel = session && session.kernel;
+  if (!kernel || !isLocalDuck(panel)) {
+    return null;
+  }
+  try {
+    const future = kernel.requestExecute({
+      code: '', silent: true, store_history: false, user_expressions: { answer: expression }
+    });
+    const reply = await Promise.race([future.done, new Promise((_, fail) => setTimeout(
+      () => fail(new Error('the kernel is busy')), ms))]);
+    const got = reply && reply.content && reply.content.user_expressions && reply.content.user_expressions.answer;
+    if (!got || got.status !== 'ok') {
+      return null;
+    }
+    return JSON.parse(base64ToUtf8(String(got.data['text/plain'] || '').replace(/^['"]|['"]$/g, '')));
+  } catch (e) {
+    return null;
+  }
+}
+
+function panelOfModel(model) {
+  return gTracker ? gTracker.find(p => p.content && p.content.widgets.some(c => c.model === model)) : null;
+}
+
+// the preview the cell that leaves `name` already shows in its output (null: no cell leaves it)
+function outputPreview(notebook, name, except) {
+  for (const cell of notebook.widgets) {
+    if (cell.model === except || cell.model.type !== 'code') {
+      continue;
+    }
+    const source = cell.model.sharedModel.getSource();
+    const meta = metaOf(cell);
+    if (!meta || modeOf(source, meta) === 'python' || nameOf(source, meta) !== name) {
+      continue;
+    }
+    const outputs = cell.model.outputs;
+    for (let i = 0; outputs && i < outputs.length; i++) {
+      const html = outputs.get(i).data && outputs.get(i).data['text/html'];
+      const data = html && rowsOfOutput(Array.isArray(html) ? html.join('') : html);
+      if (data) {
+        return { name, from: cellLabel(notebook, cell), columns: data.columns, rows: data.rows.slice(0, 5),
+          total: data.total == null ? (data.more ? null : data.rows.length) : data.total, width: data.columns.length };
+      }
+    }
+    return { name, from: cellLabel(notebook, cell), notRun: true };
+  }
+  return null;
+}
+
+async function dataframePreview(panel, name, except) {
+  const notebook = panel.content;
+  const local = outputPreview(notebook, name, except);
+  if (local && !local.notRun) {
+    return local;
+  }
+  let kept = PREVIEWS.get(notebook);
+  if (!kept) {
+    kept = new Map();
+    PREVIEWS.set(notebook, kept);
+  }
+  if (!kept.has(name)) {
+    const names = await kernelNames(panel);
+    let answer = null;
+    if (names && names[name] && names[name][0] === 'frame') {
+      answer = await askKernel(panel, "__import__('duckduck.notebook.charting', fromlist=['preview']).preview('"
+        + utf8ToBase64(name) + "', globals())");
+    }
+    kept.set(name, answer && !answer.missing && !answer.error ? answer : null);
+  }
+  const fromKernel = kept.get(name);
+  if (fromKernel) {
+    return { ...fromKernel, from: local ? local.from : 'the kernel' };
+  }
+  return local;  // a cell leaves it but hasn't run yet: say so
+}
+
+function previewCell(value) {
+  if (value === null || value === undefined) {
+    return '∅';
+  }
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return text.length > 28 ? text.slice(0, 27) + '…' : text;
+}
+
+function previewDom(p) {
+  const box = document.createElement('div');
+  box.className = 'duckduck-preview';
+  const head = document.createElement('div');
+  head.className = 'duckduck-preview-head';
+  const title = document.createElement('code');
+  title.textContent = p.name;
+  const size = document.createElement('span');
+  const cols = p.width != null ? p.width : (p.columns || []).length;
+  size.textContent = p.notRun ? ` · from ${p.from}, which hasn’t run yet`
+    : ` · ${p.total == null ? 'more than ' + (p.rows || []).length : Number(p.total).toLocaleString()} row`
+      + `${p.total === 1 ? '' : 's'} × ${cols} column${cols === 1 ? '' : 's'} · from ${p.from}`;
+  head.append(title, size);
+  box.appendChild(head);
+  if (p.notRun || !(p.columns || []).length) {
+    return box;
+  }
+  const table = document.createElement('table');
+  const tr = document.createElement('tr');
+  p.columns.forEach(([column, type]) => {
+    const th = document.createElement('th');
+    th.textContent = column;
+    const small = document.createElement('div');
+    small.textContent = type || '';
+    th.appendChild(small);
+    tr.appendChild(th);
+  });
+  table.appendChild(tr);
+  (p.rows || []).forEach(row => {
+    const line = document.createElement('tr');
+    row.slice(0, p.columns.length).forEach(value => {
+      const td = document.createElement('td');
+      td.textContent = previewCell(value);
+      if (value === null || value === undefined) {
+        td.className = 'duckduck-preview-null';
+      }
+      line.appendChild(td);
+    });
+    table.appendChild(line);
+  });
+  box.appendChild(table);
+  if (cols > p.columns.length) {
+    const more = document.createElement('div');
+    more.className = 'duckduck-preview-more';
+    more.textContent = `+ ${cols - p.columns.length} more column${cols - p.columns.length === 1 ? '' : 's'}`;
+    box.appendChild(more);
+  }
+  return box;
+}
+
+function dataframeHover(model) {
+  return hoverTooltip(async (view, pos) => {
+    if (!model || model.mimeType !== 'text/x-sql') {
+      return null;
+    }
+    const line = view.state.doc.lineAt(pos);
+    const text = line.text;
+    let start = pos - line.from;
+    let end = start;
+    while (start > 0 && /\w/.test(text[start - 1])) {
+      start--;
+    }
+    while (end < text.length && /\w/.test(text[end])) {
+      end++;
+    }
+    if (start === end || text[start - 1] === '.' || !NAME.test(text.slice(start, end))) {
+      return null;  // nothing, or a column of an alias (t.col)
+    }
+    const before = text.slice(0, start);
+    if ((before.match(/'/g) || []).length % 2 || before.includes('--')) {
+      return null;  // inside a string or a comment
+    }
+    const panel = panelOfModel(model);
+    const p = panel && await dataframePreview(panel, text.slice(start, end), model);
+    if (!p) {
+      return null;
+    }
+    return { pos: line.from + start, end: line.from + end, above: true, create: () => ({ dom: previewDom(p) }) };
+  }, { hoverTime: 300 });
+}
+
 // is `value` a good name for `cell`'s DataFrame (except = the cell itself; own = the name it has now)?
 function nameCheck(panel, cell, value, own) {
   const notebook = panel.content;
@@ -739,7 +938,8 @@ function nameCells(notebook) {
 
 // SQL cells: their names, a class, the DataFrame's name by the prompt, SQL highlighting (the notebook may set the
 // kernel's mime type back: done again on change)
-// the buttons a table cell carries: open the grid, or swap the cell for the pandas code that builds it
+// the buttons a card cell carries. A table: open the grid, or swap the cell for the pandas code that builds it.
+// Edits recorded as steps: ✎ Edit adds a stage, ↶ Undo drops the last one, { } SQL shows what they compile to.
 function tableBar(cell, panel) {
   const area = cell.node
     && (cell.node.querySelector('.jp-InputArea') || cell.node.querySelector('.jp-Cell-inputWrapper'));
@@ -748,42 +948,68 @@ function tableBar(cell, panel) {
   }
   let bar = cell.node.querySelector('.duckduck-tablecard');
   const meta = metaOf(cell);
-  if (!isTable(meta)) {
-    if (bar) {
-      bar.remove();
-    }
+  const kind = isTable(meta) ? 'table' : isEdits(meta) ? EDITS : null;
+  if (bar && bar.dataset.kind !== kind) {
+    bar.remove();
+    bar = null;
+  }
+  if (!kind) {
     return;
   }
   if (!bar) {
     bar = document.createElement('div');
-    bar.className = 'duckduck-tablecard';
+    bar.className = 'duckduck-tablecard' + (kind === EDITS ? ' is-edits' : '');
+    bar.dataset.kind = kind;
     const label = (cls, text) => {
       const node = document.createElement('span');
       node.className = cls;
       node.textContent = text || '';
       return node;
     };
-    const edit = document.createElement('button');
-    edit.className = 'duckduck-tablebtn';
-    edit.textContent = '✎ Edit';
-    edit.title = 'Edit this table in a grid';
-    edit.onclick = () => editTableCell(cell);
-    const code = document.createElement('button');
-    code.className = 'duckduck-tablebtn';
-    code.textContent = '{ } Code';
-    code.title = 'Replace this cell with the pandas code that builds the table';
-    code.onclick = () => {
-      setCell(cell, convert(cell.model.sharedModel.getSource(), metaOf(cell), 'python'));
+    const button = (text, title, onclick, cls) => {
+      const b = document.createElement('button');
+      b.className = 'duckduck-tablebtn' + (cls ? ' ' + cls : '');
+      b.textContent = text;
+      b.title = title;
+      b.onclick = onclick;
+      return b;
+    };
+    const swap = mode => () => {
+      setCell(cell, convert(cell.model.sharedModel.getSource(), metaOf(cell), mode));
       decorate(panel);
     };
-    bar.append(label('duckduck-tc-icon', '▦'), label('duckduck-tc-name'), label('duckduck-tc-size'), edit, code);
+    bar.append(label('duckduck-tc-icon', kind === EDITS ? '✎' : '▦'), label('duckduck-tc-name'),
+      label('duckduck-tc-size'));
+    if (kind === EDITS) {
+      bar.append(
+        button('✎ Edit', 'Edit the result again — what you change is added as one more step', () => editEditsCell(cell)),
+        button('↶ Undo', 'Drop the last step', () => undoEdits(panel, cell), 'duckduck-tc-undo'),
+        button('{ } SQL', 'Replace this cell with the DuckDB SQL the steps compile to', swap('duckdb')));
+    } else {
+      bar.append(button('✎ Edit', 'Edit this table in a grid', () => editTableCell(cell)),
+        button('{ } Code', 'Replace this cell with the pandas code that builds the table', swap('python')));
+    }
     area.appendChild(bar);
   }
-  const rows = (meta.rows || []).length;
-  const cols = (meta.columns || []).length;
-  bar.querySelector('.duckduck-tc-name').textContent = meta.name || 'table';
-  bar.querySelector('.duckduck-tc-size').textContent =
-    `${rows} row${rows === 1 ? '' : 's'} × ${cols} column${cols === 1 ? '' : 's'}`;
+  bar.querySelector('.duckduck-tc-name').textContent = meta.name || (kind === EDITS ? 'edited' : 'table');
+  const size = bar.querySelector('.duckduck-tc-size');
+  if (kind === EDITS) {
+    const stages = meta.stages || [];
+    size.textContent = '';
+    const src = document.createElement('span');
+    src.className = 'duckduck-tc-src';
+    src.textContent = meta.source || '?';
+    size.append('← ', src, ' · ' + editsSummary(stages)
+      + (stages.length > 1 ? ` · ${stages.length} edits` : ''));
+    size.title = `Applied to ${meta.source} as it is whenever this cell runs: ${editsSummary(stages)}`;
+    const undo = bar.querySelector('.duckduck-tc-undo');
+    undo.disabled = stages.length < 2;
+    undo.title = stages.length < 2 ? 'Only one edit: delete the cell to drop it' : 'Drop the last edit';
+  } else {
+    const rows = (meta.rows || []).length;
+    const cols = (meta.columns || []).length;
+    size.textContent = `${rows} row${rows === 1 ? '' : 's'} × ${cols} column${cols === 1 ? '' : 's'}`;
+  }
 }
 
 // ---- the DataFrame's name, on the cell: ↳ DataFrame [name] (auto) ----------------------------------------------
@@ -801,7 +1027,7 @@ function sizeName(input) {
 function renameCell(panel, cell, value) {
   const source = cell.model.sharedModel.getSource();
   const meta = metaOf(cell);
-  if (modeOf(source, meta) === 'python' || isTable(meta)) {
+  if (modeOf(source, meta) === 'python' || isCard(meta)) {
     return;
   }
   const sql = convert(source, meta, modeOf(source, meta)); // a %%sql line moves into the metadata
@@ -955,7 +1181,7 @@ function refreshBar(panel, cell) {
     return;
   }
   const meta = metaOf(cell);
-  dfBar(panel, cell, !isTable(meta) && modeOf(cell.model.sharedModel.getSource(), meta) !== 'python');
+  dfBar(panel, cell, !isCard(meta) && modeOf(cell.model.sharedModel.getSource(), meta) !== 'python');
 }
 
 // the strip under an SQL cell (removed from any other cell); refreshed by decorate(), never while you type in it
@@ -1014,7 +1240,7 @@ function decorate(panel) {
     }
     const source = cell.model.sharedModel.getSource();
     const meta = metaOf(cell);
-    const table = isTable(meta);
+    const table = isCard(meta);
     const sql = !table && modeOf(source, meta) !== 'python';
     cell.toggleClass('duckduck-sql', sql);
     cell.toggleClass('duckduck-table', table);
@@ -1125,6 +1351,15 @@ class LanguageSwitch extends Widget {
     const source = code ? cell.model.sharedModel.getSource() : '';
     const mode = code ? modeOf(source, metaOf(cell)) : 'python';
     this.select.disabled = !cell;
+    if (mode === EDITS && ![...this.select.options].some(o => o.value === EDITS)) {
+      // edits recorded as steps: not a language a cell is switched into, only out of (SQL shows what they compile to)
+      const option = document.createElement('option');
+      option.value = EDITS;
+      option.textContent = '✎ Steps';
+      option.title = 'grid edits recorded as steps over a DataFrame — switch to SQL or Python to see what they run';
+      option.disabled = true;
+      this.select.appendChild(option);
+    }
     this.select.value = modeForPanel(this.panel, mode);  // show it in this kernel's own set
     this.select.classList.toggle('duckduck-on', mode !== 'python');
   }
@@ -1393,6 +1628,11 @@ class PresentButton extends Widget {
 // insert a plain Python code cell below the active one
 // a table cell: the rows go into the cell's metadata, the source is the one short line (see toggle.js)
 function insertTableCell(name, columns, rows) {
+  return insertCardCell(tableCell(name, columns, rows));
+}
+
+// a card cell (a table, or edits as steps) below `after` (else the active cell), shown at once
+function insertCardCell(content, after) {
   const panel = gTracker && gTracker.currentWidget;
   if (!panel) {
     return false;
@@ -1401,12 +1641,16 @@ function insertTableCell(name, columns, rows) {
     gApp.shell.activateById(panel.id);
   }
   const notebook = panel.content;
+  const at = after ? notebook.widgets.indexOf(after) : -1;
+  if (at >= 0) {
+    notebook.activeCellIndex = at;
+  }
   NotebookActions.insertBelow(notebook);
   if (notebook.activeCell && notebook.activeCell.model.type !== 'code') {
     NotebookActions.changeCellType(notebook, 'code');
   }
   const cell = notebook.activeCell;
-  setCell(cell, tableCell(name, columns, rows));
+  setCell(cell, content);
   decorate(panel);
   runTableCell(panel, cell);
   notebook.mode = 'command';
@@ -1436,6 +1680,49 @@ function editTableCell(cell) {
     title: 'Edit table', columns: meta.columns || [], rows: meta.rows || [],
     suggestName: meta.name || 'df', cell
   });
+}
+
+// the rows a code cell's output shows (our result HTML), or null
+function outputOf(cell) {
+  const outputs = cell && cell.model && cell.model.outputs;
+  for (let i = 0; outputs && i < outputs.length; i++) {
+    const out = outputs.get(i);
+    const html = out && out.data && out.data['text/html'];
+    const data = html ? rowsOfOutput(Array.isArray(html) ? html.join('') : html) : null;
+    if (data) {
+      return data;
+    }
+  }
+  return null;
+}
+
+// ✎ Edit on an edits cell: the grid opens on what the cell shows now, and saves one more stage into it
+function editEditsCell(cell) {
+  const meta = metaOf(cell) || {};
+  const data = outputOf(cell);
+  if (!data) {
+    const panel = gTracker && gTracker.currentWidget;
+    if (panel) {
+      runTableCell(panel, cell);  // nothing shown yet: run it, the ✎ Edit on its result takes it from there
+    }
+    return;
+  }
+  openGridEditor({
+    title: 'Edit — ' + (meta.name || 'result'), columns: data.columns.map(c => c[0]),
+    types: data.columns.map(c => c[1]), rows: data.rows, more: !!data.more,
+    suggestName: meta.name || 'edited', source: meta.source, editsCell: cell, cell
+  });
+}
+
+function undoEdits(panel, cell) {
+  const meta = metaOf(cell) || {};
+  const stages = meta.stages || [];
+  if (stages.length < 2) {
+    return;
+  }
+  setCell(cell, editsCell(meta.name, meta.source, stages.slice(0, -1)));
+  decorate(panel);
+  runTableCell(panel, cell);
 }
 
 function insertCodeCell(code) {
@@ -1552,6 +1839,17 @@ function openGridEditor(opts) {
   const rows = opts.rows && opts.rows.length
     ? opts.rows.map(r => columns.map((_, ci) => (r[ci] == null ? '' : r[ci])))
     : [columns.map(() => ''), columns.map(() => ''), columns.map(() => '')];
+  // Steps (opts.source: the DataFrame the rows came from, by name): what changes between the rows the grid opens
+  // with and the rows it saves becomes operations over that DataFrame (toggle.js editsDiff), not a copy of the rows —
+  // so they apply again to whatever it holds when the cell runs. colFrom / rowFrom follow each column and row back to
+  // the one it started as (null = added here).
+  const steps = !!opts.source;
+  const original = steps ? {
+    columns: columns.slice(), types: columns.map((_, i) => (opts.types || [])[i] || ''),
+    rows: (opts.rows || []).map(r => columns.map((_, ci) => (r[ci] === undefined ? null : r[ci])))
+  } : null;
+  const colFrom = columns.map((_, i) => i);
+  const rowFrom = rows.map((_, i) => (opts.rows && opts.rows.length ? i : null));
   const m = appModal(opts.title || 'Table editor');
   const name = document.createElement('input');
   name.type = 'text';
@@ -1581,7 +1879,56 @@ function openGridEditor(opts) {
   // duck / spark / pd… are refused with a free name offered; a Python cell's or the kernel's variable is a warning
   const nameNote = document.createElement('div');
   nameNote.className = 'duckduck-gridname';
-  m.body.append(nameNote, wrap, note);
+  let asSteps = null;
+  let keySel = null;
+  const mode = document.createElement('div');
+  if (steps) {
+    mode.className = 'duckduck-gridmode';
+    const radio = (checked, text, title) => {
+      const lab = document.createElement('label');
+      lab.title = title;
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'duckduck-gridmode';
+      input.checked = checked;
+      lab.append(input, ...text);
+      mode.appendChild(lab);
+      return input;
+    };
+    const src = document.createElement('code');
+    src.textContent = opts.source;
+    if (opts.editsCell) {
+      mode.append('Saved as one more step over ', src, ' — applied again whenever it changes');
+    } else {
+      asSteps = radio(true, ['Steps over ', src, ' — applied again whenever it changes'],
+        'What you change is kept as operations (rows deleted, cells changed, columns renamed…) in DuckDB SQL over '
+        + opts.source + ', not as a copy of these rows');
+      radio(false, ['A fixed table of these rows'], 'A copy of the rows as they are now (a table cell)');
+    }
+    // how a step finds its row again: a column whose shown values are all different, or the whole row
+    const keys = keyCandidates(original.columns, original.rows);
+    const find = document.createElement('label');
+    find.title = 'How a changed or deleted row is found again when the steps run. A column must hold different '
+      + 'values in every row' + (opts.more ? ' (checked on the rows shown here only — the DataFrame has more)' : '')
+      + '; the whole row is the safest.';
+    keySel = document.createElement('select');
+    [...keys.map(k => [k, k]), ['', 'the whole row']].forEach(([value, text]) => {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = text;
+      keySel.appendChild(o);
+    });
+    // a key keeps finding its row after the source changed other values in it (the whole row wouldn't): an id-like
+    // column first, then one holding text (a number unique by chance is a poor key), then any
+    const textual = k => original.rows.every(r => isNaN(Number(r[original.columns.indexOf(k)])));
+    keySel.value = keys.find(k => /(^|_)id$/i.test(k)) || keys.find(textual) || keys[0] || '';
+    find.append('Find rows by ', keySel);
+    mode.appendChild(find);
+    note.textContent = 'Edit cells, rename headers, add/remove rows and columns. ↑ ↓ ← → Tab and Enter move between '
+      + 'cells, Ctrl/\u2318+Enter saves. Rows not shown here are kept as they are'
+      + (opts.more ? ' (the DataFrame has more than these)' : '') + '; empty cells become NULL.';
+  }
+  m.body.append(nameNote, ...(steps ? [mode] : []), wrap, note);
   const gridPanel = gTracker && gTracker.currentWidget;
   const ownName = opts.cell ? ((metaOf(opts.cell) || {}).name || null) : null;
   function gridName() {
@@ -1678,6 +2025,7 @@ function openGridEditor(opts) {
   }
   function grow(ci) {  // Enter or Tab past the last row adds one and goes on typing in it
     rows.push(columns.map(() => ''));
+    rowFrom.push(null);
     render();
     focusAt(rows.length - 1, ci);
   }
@@ -1755,16 +2103,19 @@ function openGridEditor(opts) {
     if (dc && columns.length > 1) {
       const ci = +dc.getAttribute('data-delcol');
       columns.splice(ci, 1);
+      colFrom.splice(ci, 1);
       rows.forEach(r => r.splice(ci, 1));
       render();
     } else if (dr) {
       rows.splice(+dr.getAttribute('data-delrow'), 1);
+      rowFrom.splice(+dr.getAttribute('data-delrow'), 1);
       render();
     }
   });
   addRow.onclick = () => grow(0);
   addCol.onclick = () => {
     columns.push('col' + (columns.length + 1));
+    colFrom.push(null);
     rows.forEach(r => r.push(''));
     render();
     focusAt(-1, columns.length - 1);  // the new column's name is what you type next
@@ -1776,6 +2127,27 @@ function openGridEditor(opts) {
     }
     const cols = columns.map((c, i) => String(c).trim() || ('col' + (i + 1)));
     const nm = String(name.value).trim();
+    if (steps && (opts.editsCell || asSteps.checked)) {
+      const stage = editsDiff(original, { columns: cols, colFrom, rows, rowFrom }, keySel.value || null);
+      if (!stage.ops.length) {
+        note.textContent = 'Nothing changed yet — edit a cell, a header, a row or a column first.';
+        note.style.color = 'var(--jp-warn-color1)';
+        return;
+      }
+      const panel = gTracker && gTracker.currentWidget;
+      if (opts.editsCell) {  // one more stage on the same cell
+        const meta = metaOf(opts.editsCell) || {};
+        setCell(opts.editsCell, editsCell(nm, meta.source || opts.source, [...(meta.stages || []), stage]));
+        if (panel) {
+          decorate(panel);
+          runTableCell(panel, opts.editsCell);
+        }
+        m.close();
+      } else if (insertCardCell(editsCell(nm, opts.source, [stage]), opts.after)) {
+        m.close();
+      }
+      return;
+    }
     if (opts.cell) {  // editing a table cell: the same cell takes the new rows, nothing is inserted
       setCell(opts.cell, tableCell(nm, cols, rows));
       const panel = gTracker && gTracker.currentWidget;
@@ -1810,13 +2182,42 @@ const plugin = {
     // the output's ✎ Edit button (in _VIEWER_JS, sandboxed from this module) reaches the editable grid through
     // this global — the extension runs in the JupyterLab page, so it can read the kernel's rows and insert a cell
     window.__duckduckChartAll = (node, spec) => chartEveryRow(node, spec);
-    window.__duckduckEditGrid = payload => {
+    window.__duckduckEditGrid = async payload => {
       const p = payload || {};
+      const node = p.node || null;
+      const panel = node ? tracker.find(w => w.node.contains(node)) : null;
+      const cell = panel ? panel.content.widgets.find(c => c.node.contains(node)) : null;
+      const meta = cell ? metaOf(cell) : null;
+      if (cell && isTable(meta)) {
+        editTableCell(cell);  // a table's own rows: edited in place
+        return;
+      }
+      if (cell && isEdits(meta)) {
+        editEditsCell(cell);  // one more step on the same cell
+        return;
+      }
+      // Steps need the DataFrame by name, in the local kernel: the variable that holds the very frame this output
+      // showed (asked by its token), else the SQL cell's name. Without one (a temporary like df.head(), a Glue
+      // session) the grid makes a fixed table, as before.
+      let source = null;
+      if (panel && isLocalDuck(panel)) {
+        if (p.frame) {
+          const found = await askKernel(panel, "__import__('duckduck.notebook.charting', fromlist=['name_of'])"
+            + ".name_of('" + utf8ToBase64(String(p.frame)) + "', globals())");
+          source = found && found.name ? found.name : null;
+        }
+        if (!source && !p.plain && NAME.test(p.name || '')) {
+          source = p.name;
+        }
+      }
+      const base = /^[A-Za-z_]\w*$/.test(source || p.name || '') ? (source || p.name) : 'df';
       openGridEditor({
-        title: 'Edit — ' + (p.name || 'result'),
+        title: 'Edit — ' + (source || p.name || 'result'),
         columns: Array.isArray(p.columns) ? p.columns : [],
+        types: Array.isArray(p.types) ? p.types : [],
         rows: Array.isArray(p.rows) ? p.rows : [],
-        suggestName: (/^[A-Za-z_]\w*$/.test(p.name || '') ? p.name : 'df') + '_edited'
+        more: !!p.more, source, after: cell,
+        suggestName: base + '_edited'
       });
     };
     // Chart.js, bundled: expose it so the output's ▦ Chart builder (in _VIEWER_JS) draws with it instead of the
@@ -1831,6 +2232,7 @@ const plugin = {
       name: 'duckduck:sql-autocomplete',
       factory: options => EditorExtensionRegistry.createImmutableExtension([
         autocompletion({ activateOnTyping: true, override: [sqlCompletionSource(options.model)] }),
+        dataframeHover(options.model),  // point at a DataFrame's name: its columns, first rows and size
         // keep ↑/↓ on the open dropdown — at the highest precedence, so JupyterLab's "arrow at the edge of the
         // editor moves to the next/previous cell" doesn't steal them. moveCompletionSelection acts only while a
         // completion is showing; with the dropdown closed it returns false and the arrow falls through as usual.
@@ -1886,6 +2288,7 @@ const plugin = {
     NotebookActions.executed.connect((_, args) => {
       if (args && args.notebook) {
         KERNEL_NAMES.delete(args.notebook);  // a run may have set or removed variables
+        PREVIEWS.delete(args.notebook);  // … or changed a DataFrame a hover shows
       }
     });
     // names settled just before a cell runs: JupyterLab emits this synchronously, then reads the cell's metadata
