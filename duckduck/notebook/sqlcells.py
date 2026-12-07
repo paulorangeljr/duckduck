@@ -236,6 +236,19 @@ var eExp=btn('⤢ Expand'),eChart=btn('▦ Chart'),eCsv=btn('⬇ CSV'),eXls=btn(
 var eEdit=window.__duckduckEditGrid?btn('✎ Edit'):null;  // only in the embedded JupyterLab extension
 eCsv.title=eXls.title='Download the '+rows.length+' shown row'+(rows.length===1?'':'s')+more;
 bar.appendChild(eExp);bar.appendChild(eChart);if(eEdit)bar.appendChild(eEdit);bar.appendChild(eCsv);bar.appendChild(eXls);
+// ▾ Hide folds the result away (the toolbar stays, so it opens again with one click); inside JupyterLab the choice
+// is kept on the cell (window.__duckduckHidden), so it stays folded when the cell runs again or the notebook reopens
+var eHide=btn('▾ Hide');eHide.style.marginLeft='auto';bar.appendChild(eHide);
+var total=data.total!=null?data.total:rows.length;
+function folded(on){Array.prototype.forEach.call(box.children,function(el){
+if(el!==bar&&el.tagName!=='SCRIPT'&&el.tagName!=='STYLE')el.style.display=on?'none':'';});
+eHide.textContent=on?'▸ Show · '+Number(total).toLocaleString()+' row'+(total===1?'':'s'):'▾ Hide';
+eHide.title=on?'Show this result again':'Hide this result (the toolbar stays)';box.setAttribute('data-ddhidden',on?'1':'');}
+eHide.onclick=function(){var on=!box.getAttribute('data-ddhidden');folded(on);
+if(window.__duckduckHidden)try{window.__duckduckHidden(box,on);}catch(e){}};
+folded(false);
+(function kept(n){if(!window.__duckduckHidden)return;if(!box.isConnected){if(n<40)setTimeout(function(){kept(n+1);},50);return;}
+try{if(window.__duckduckHidden(box))folded(true);}catch(e){}})(0);
 box.insertBefore(bar,box.firstChild);
 if(eEdit){eEdit.title='Edit these rows: kept as steps over this DataFrame, applied again whenever it changes';
 eEdit.onclick=function(){window.__duckduckEditGrid({name:name,columns:cols,rows:rows,types:(data.columns||[]).map(function(c){return c[1];}),frame:data.frame||null,plain:!!data.plain,more:!!data.more,node:box});};}
@@ -261,26 +274,66 @@ var tt=document.createElement('strong');tt.style.cssText='font-size:13px;margin-
 var cx=btn('✕ Close');hd.appendChild(tt);
 var bd=document.createElement('div');bd.style.cssText='overflow:auto;padding:12px';
 md.appendChild(hd);md.appendChild(bd);ov.appendChild(md);
-function close(){document.removeEventListener('keydown',onkey);ov.remove();}
-function onkey(e){if(e.key==='Escape')close();}
+function close(){document.removeEventListener('keydown',onkey);ov.remove();var i=STACK.indexOf(ov);if(i>=0)STACK.splice(i,1);}
+function onkey(e){if(e.key==='Escape'&&STACK[STACK.length-1]===ov){e.stopPropagation();close();}}
 cx.onclick=close;ov.addEventListener('click',function(e){if(e.target===ov)close();});
 document.addEventListener('keydown',onkey);
-return {ov:ov,head:hd,title:tt,body:bd,close:cx,open:function(){document.body.appendChild(ov);}};
+return {ov:ov,head:hd,title:tt,body:bd,close:cx,open:function(){document.body.appendChild(ov);STACK.push(ov);}};
 }
+var STACK=[],CUT=2000;
+function copyText(t){if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(t);}
+var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
+try{document.execCommand('copy');}finally{a.remove();}return Promise.resolve();}
+// the whole value of one cell: what the output embeds (up to 2000 characters), and past that, inside JupyterLab,
+// the rest asked of the kernel (window.__duckduckCell → charting.cell). JSON is shown indented.
+function showCell(ri,ci){var v=rows[ri]?rows[ri][ci]:null;
+var m=modal(cols[ci]+' · row '+(ri+1));
+var info=document.createElement('span');info.style.cssText='font-size:11px;color:var(--jp-ui-font-color2)';
+var cp=btn('⧉ Copy');var raw=v===null||v===undefined?null:(typeof v==='object'?JSON.stringify(v):String(v));
+var pre=document.createElement('pre');
+pre.style.cssText='margin:0;white-space:pre-wrap;word-break:break-word;font-family:var(--jp-code-font-family);'+
+'font-size:12px;max-width:80vw;min-width:280px;user-select:text';
+function put(t){var x=t;if(/^\s*[\[{]/.test(t)){try{x=JSON.stringify(JSON.parse(t),null,2);}catch(e){}}pre.textContent=x;
+info.textContent=t.length.toLocaleString()+' character'+(t.length===1?'':'s');}
+if(raw===null){pre.textContent='NULL';pre.style.opacity='.6';cp.disabled=true;}else put(raw);
+cp.onclick=function(){if(raw===null)return;copyText(raw).then(function(){cp.textContent='✓ Copied';
+setTimeout(function(){cp.textContent='⧉ Copy';},1200);});};
+m.head.appendChild(info);m.head.appendChild(cp);m.head.appendChild(m.close);m.body.appendChild(pre);m.open();
+if(raw!==null&&raw.length>=CUT){
+if(window.__duckduckCell&&(data.frame||!data.plain)){info.textContent='cut at 2000 characters — reading the whole value…';
+window.__duckduckCell(box,{frame:data.frame||null,name:data.plain?null:name,row:ri,column:ci,cname:cols[ci]}).then(function(r){
+if(r&&r.value!==undefined&&r.value!==null){raw=r.value;put(r.value);if(r.cut)info.textContent+=' (the first '+r.value.length.toLocaleString()+')';}
+else info.textContent='cut at 2000 characters'+(r&&r.error?' — '+r.error:'');},function(){info.textContent='cut at 2000 characters';});}
+else info.textContent='cut at 2000 characters';}}
+// a cell of the result itself opens the same view (not while text is being selected)
+var tbody=box.querySelector('.duckduck-scroll tbody');
+if(tbody){tbody.style.cursor='zoom-in';tbody.title='Click a cell to see its whole value';
+tbody.addEventListener('click',function(e){var td=e.target.closest('td');if(!td||!tbody.contains(td))return;
+var sel=window.getSelection&&window.getSelection();if(sel&&String(sel).length)return;
+var tr=td.parentNode;showCell(Array.prototype.indexOf.call(tbody.children,tr),Array.prototype.indexOf.call(tr.children,td));});}
 eExp.onclick=function(){
 var m=modal(name+' — '+rows.length+' row'+(rows.length===1?'':'s')+(data.more?' (shown)':''));
 var q=document.createElement('input');q.type='search';q.placeholder='Filter';
 q.style.cssText='font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--jp-border-color2);'+
 'border-radius:4px;background:var(--jp-layout-color0);color:var(--jp-ui-font-color1)';
-m.head.appendChild(q);m.head.appendChild(m.close);
+var wb=btn('↵ Wrap'),wrap=false;wb.title='Show long values whole, wrapped over several lines';
+var hint=document.createElement('span');hint.style.cssText='font-size:11px;color:var(--jp-ui-font-color2)';
+hint.textContent='click a cell to see all of it';
+m.head.appendChild(hint);m.head.appendChild(q);m.head.appendChild(wb);m.head.appendChild(m.close);
 var tb=document.createElement('table');tb.style.cssText='border-collapse:collapse;font-size:12px;width:100%';
 m.body.appendChild(tb);
-function draw(f){f=(f||'').toLowerCase();var b=rows;
-if(f)b=rows.filter(function(r){return r.some(function(v){return v!==null&&v!==undefined&&String(v).toLowerCase().indexOf(f)>=0;});});
+tb.addEventListener('click',function(e){var td=e.target.closest('td[data-r]');if(!td)return;
+var sel=window.getSelection&&window.getSelection();if(sel&&String(sel).length)return;
+showCell(+td.getAttribute('data-r'),+td.getAttribute('data-c'));});
+wb.onclick=function(){wrap=!wrap;wb.textContent=wrap?'↔ No wrap':'↵ Wrap';draw(q.value);};
+function draw(f){f=(f||'').toLowerCase();var b=rows.map(function(r,i){return [r,i];});
+if(f)b=b.filter(function(p){return p[0].some(function(v){return v!==null&&v!==undefined&&String(v).toLowerCase().indexOf(f)>=0;});});
 tb.innerHTML='<thead><tr>'+cols.map(function(c){return '<th style="position:sticky;top:0;background:var(--jp-layout-color1);'+
 'border-bottom:1px solid var(--jp-border-color1);padding:4px 10px;text-align:left;white-space:nowrap">'+h(c)+'</th>';}).join('')+
-'</tr></thead><tbody>'+b.map(function(r){return '<tr>'+r.map(function(v){return '<td style="border-bottom:1px solid '+
-'var(--jp-border-color2);padding:3px 10px;white-space:nowrap;max-width:480px;overflow:hidden;text-overflow:ellipsis">'+
+'</tr></thead><tbody>'+b.map(function(p){return '<tr>'+p[0].map(function(v,ci){return '<td data-r="'+p[1]+'" data-c="'+ci+
+'" style="border-bottom:1px solid var(--jp-border-color2);padding:3px 10px;cursor:zoom-in;vertical-align:top;'+
+(wrap?'white-space:pre-wrap;word-break:break-word;min-width:80px;max-width:640px':
+'white-space:nowrap;max-width:480px;overflow:hidden;text-overflow:ellipsis')+'">'+
 (v===null||v===undefined?'<span style="opacity:.5;font-style:italic">null</span>':h(v))+'</td>';}).join('')+'</tr>';}).join('')+
 '</tbody>';}
 draw('');q.addEventListener('input',function(){draw(q.value);});m.open();q.focus();};

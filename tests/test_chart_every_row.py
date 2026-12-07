@@ -160,3 +160,25 @@ def test_the_viewer_with_every_row_is_valid_javascript(tmp_path):
     # the Rows option, the request and the empty-is-missing reading are there
     for piece in ("__duckduckChartAll", "'Every row'", "function want()", "function nv(v)"):
         assert piece in sqlcells._VIEWER_JS
+
+
+def test_the_cell_viewer_reads_a_whole_value_past_the_output_cut():
+    frame = pd.DataFrame({"n": [1, 2], "note": ["x" * 5000, None], "tags": [["a", "b"], []]})
+    result = sqlcells.frame_result(frame, {"name": "notes", "show": 10})
+    assert len(result["rows"][0][1]) == 2000  # what the output embeds
+    ask = lambda spec, ns=None: _strict(base64.b64decode(charting.cell(
+        base64.b64encode(json.dumps(spec).encode()).decode(), ns)).decode())
+    spec = {"frame": result["frame"], "row": 0, "column": 1, "cname": "note"}
+    whole = ask(spec)
+    assert whole["value"] == "x" * 5000 and whole["length"] == 5000 and not whole["cut"]
+    assert ask({**spec, "row": 1})["value"] is None                      # a NULL
+    assert ask({**spec, "column": 2, "cname": "tags"})["value"] == '["a", "b"]'
+    assert "columns have changed" in ask({**spec, "cname": "other"})["error"]
+    assert "run its cell again" in ask({**spec, "frame": "gone"})["error"]
+    by_name = ask({**spec, "frame": "gone", "name": "notes"}, {"notes": frame})
+    assert by_name["value"] == "x" * 5000
+
+
+def test_the_toolbar_folds_the_result_and_opens_a_whole_cell():
+    for piece in ("▾ Hide", "__duckduckHidden", "function showCell", "__duckduckCell", "↵ Wrap", "STACK"):
+        assert piece in sqlcells._VIEWER_JS

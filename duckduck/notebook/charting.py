@@ -316,8 +316,8 @@ def name_of(encoded_token: str, namespace: Optional[Dict[str, Any]] = None) -> s
 
 
 #: rows and columns a hover preview shows (it is a glance, not a table)
-PREVIEW_ROWS = 5
-PREVIEW_COLUMNS = 12
+PREVIEW_ROWS = 8
+PREVIEW_COLUMNS = 80
 
 
 def preview(encoded_name: str, namespace: Optional[Dict[str, Any]] = None, rows: int = PREVIEW_ROWS) -> str:
@@ -342,4 +342,40 @@ def preview(encoded_name: str, namespace: Optional[Dict[str, Any]] = None, rows:
         return _encode({"error": f"{type(exc).__name__}: {exc}"})
 
 
-__all__ = ["ChartError", "KEEP", "MAX_GROUPS", "MAX_POINTS", "answer", "chart_data", "find", "keep", "name_of", "preview"]
+#: the most of one value the cell viewer brings back (an output embeds at most 2000 characters of it)
+MAX_CELL_CHARS = 2_000_000
+
+
+def cell(encoded_spec: str, namespace: Optional[Dict[str, Any]] = None) -> str:
+    """The whole value of one cell an output showed — the output embeds 2000 characters of a value at most, and the
+    result viewer asks for the rest when you open a longer one. ``{frame, name, row, column, cname}`` in (the row as
+    the output's position, which is the frame's own: an output shows its first rows), ``{value}`` out (text; nested
+    values as JSON, ``None`` for a NULL), base64 JSON both ways. Never raises: a problem is ``{"error": …}``."""
+    try:
+        spec = json.loads(base64.b64decode(encoded_spec).decode("utf-8"))
+        frame = find(spec.get("frame"), spec.get("name"), namespace)
+        if frame is None:
+            return _encode({"error": "this result's DataFrame is gone — run its cell again"})
+        row, column = int(spec.get("row")), int(spec.get("column"))
+        if not (0 <= row < len(frame)) or not (0 <= column < frame.shape[1]):
+            return _encode({"error": "the DataFrame has changed since this output was drawn"})
+        if spec.get("cname") is not None and str(frame.columns[column]) != str(spec["cname"]):
+            return _encode({"error": "the DataFrame's columns have changed since this output was drawn"})
+        value = frame.iat[row, column]
+        try:
+            missing = value is None or bool(value != value)  # NaN / NaT
+        except (TypeError, ValueError):
+            missing = False
+        if missing:
+            return _encode({"value": None})
+        if hasattr(value, "tolist"):
+            value = value.tolist()
+        text = value if isinstance(value, str) else (
+            json.dumps(value, default=str, ensure_ascii=False) if isinstance(value, (dict, list, tuple)) else str(value))
+        return _encode({"value": text[:MAX_CELL_CHARS], "length": len(text), "cut": len(text) > MAX_CELL_CHARS})
+    except Exception as exc:  # noqa: BLE001 — the viewer shows the message
+        return _encode({"error": f"{type(exc).__name__}: {exc}"})
+
+
+__all__ = ["ChartError", "KEEP", "MAX_CELL_CHARS", "MAX_GROUPS", "MAX_POINTS", "answer", "cell", "chart_data", "find",
+           "keep", "name_of", "preview"]

@@ -24,6 +24,9 @@ import { Chart, registerables } from 'chart.js';
 import { EDITS, KEY, NAME, autoNames, checkName, convert, editsCell, editsDiff, editsSummary, freeName, isAuto,
   isEdits, isTable, keyCandidates, modeOf, nameOf, pythonNames, tableCell } from './toggle';
 
+// how a cell's results are shown (▾ Hide), kept on the cell next to — not inside — its SQL/table metadata
+const VIEW_KEY = 'duckduck_view';
+
 // a cell that reads as a card, its editor hidden: a table (rows in the metadata) or edits recorded as steps
 function isCard(meta) {
   return isTable(meta) || isEdits(meta);
@@ -130,12 +133,15 @@ const STYLE = `
 .duckduck-gridname { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 0 0 8px;
   font-size: 11.5px; }
 .duckduck-gridname:empty { display: none; }
-.duckduck-preview { padding: 7px 9px; font-size: 11.5px; max-width: 620px; color: var(--jp-ui-font-color1); }
+.duckduck-preview { padding: 7px 9px; font-size: 11.5px; max-width: min(92vw, 1100px); color: var(--jp-ui-font-color1); }
+/* the whole table: every column, scrolled inside the popup (it stays open while the pointer is on it) */
+.duckduck-preview-scroll { max-width: min(90vw, 1080px); max-height: min(55vh, 420px); overflow: auto; }
 .duckduck-preview-head { margin: 0 0 6px; color: var(--jp-ui-font-color2); }
 .duckduck-preview-head code { font-weight: 700; color: var(--jp-ui-font-color0); }
 .duckduck-preview table { border-collapse: collapse; font-family: var(--jp-code-font-family); font-size: 11px; }
 .duckduck-preview th, .duckduck-preview td { padding: 2px 7px; text-align: left; white-space: nowrap;
-  border-bottom: 1px solid var(--jp-border-color2); }
+  border-bottom: 1px solid var(--jp-border-color2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.duckduck-preview th { position: sticky; top: 0; background: var(--jp-layout-color1); }
 .duckduck-preview th div { font-weight: normal; color: var(--jp-ui-font-color2); font-size: 10px; }
 .duckduck-preview-null { color: var(--jp-ui-font-color3); }
 .duckduck-preview-more { margin-top: 4px; color: var(--jp-ui-font-color2); }
@@ -789,7 +795,7 @@ function outputPreview(notebook, name, except) {
       const html = outputs.get(i).data && outputs.get(i).data['text/html'];
       const data = html && rowsOfOutput(Array.isArray(html) ? html.join('') : html);
       if (data) {
-        return { name, from: cellLabel(notebook, cell), columns: data.columns, rows: data.rows.slice(0, 5),
+        return { name, from: cellLabel(notebook, cell), columns: data.columns, rows: data.rows.slice(0, PREVIEW_ROWS),
           total: data.total == null ? (data.more ? null : data.rows.length) : data.total, width: data.columns.length };
       }
     }
@@ -825,12 +831,15 @@ async function dataframePreview(panel, name, except) {
   return local;  // a cell leaves it but hasn't run yet: say so
 }
 
+// rows a hover preview shows (every column — the popup scrolls sideways)
+const PREVIEW_ROWS = 8;
+
 function previewCell(value) {
   if (value === null || value === undefined) {
     return '∅';
   }
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return text.length > 28 ? text.slice(0, 27) + '…' : text;
+  return text.length > 80 ? text.slice(0, 79) + '…' : text;
 }
 
 function previewDom(p) {
@@ -866,6 +875,8 @@ function previewDom(p) {
     row.slice(0, p.columns.length).forEach(value => {
       const td = document.createElement('td');
       td.textContent = previewCell(value);
+      td.title = value === null || value === undefined ? 'NULL'
+        : (typeof value === 'object' ? JSON.stringify(value) : String(value));
       if (value === null || value === undefined) {
         td.className = 'duckduck-preview-null';
       }
@@ -873,7 +884,10 @@ function previewDom(p) {
     });
     table.appendChild(line);
   });
-  box.appendChild(table);
+  const scroll = document.createElement('div');
+  scroll.className = 'duckduck-preview-scroll';
+  scroll.appendChild(table);
+  box.appendChild(scroll);
   if (cols > p.columns.length) {
     const more = document.createElement('div');
     more.className = 'duckduck-preview-more';
@@ -2182,6 +2196,40 @@ const plugin = {
     // the output's ✎ Edit button (in _VIEWER_JS, sandboxed from this module) reaches the editable grid through
     // this global — the extension runs in the JupyterLab page, so it can read the kernel's rows and insert a cell
     window.__duckduckChartAll = (node, spec) => chartEveryRow(node, spec);
+    // the result viewer's cell view: past the 2000 characters an output embeds, the whole value is the kernel's
+    window.__duckduckCell = async (node, spec) => {
+      const panel = node ? tracker.find(w => w.node.contains(node)) : null;
+      if (!panel || !isLocalDuck(panel)) {
+        return { error: 'the whole value is in the kernel, which this notebook can’t ask (not the local kernel)' };
+      }
+      const answer = await askKernel(panel, "__import__('duckduck.notebook.charting', fromlist=['cell']).cell('"
+        + utf8ToBase64(JSON.stringify(spec)) + "', globals())", 30000);
+      return answer || { error: 'the kernel didn’t answer (busy running a cell?)' };
+    };
+    // ▾ Hide on a result: kept on its cell (VIEW_KEY), so it stays folded when the cell runs again or reopens
+    window.__duckduckHidden = (node, hidden) => {
+      const panel = node ? tracker.find(w => w.node.contains(node)) : null;
+      const cell = panel ? panel.content.widgets.find(c => c.node.contains(node)) : null;
+      if (!cell) {
+        return false;
+      }
+      const view = cell.model.getMetadata(VIEW_KEY) || {};
+      if (hidden === undefined) {
+        return !!view.hidden;
+      }
+      const next = { ...view };
+      if (hidden) {
+        next.hidden = true;
+      } else {
+        delete next.hidden;
+      }
+      if (Object.keys(next).length) {
+        cell.model.setMetadata(VIEW_KEY, next);
+      } else if (cell.model.getMetadata(VIEW_KEY) !== undefined) {
+        cell.model.deleteMetadata(VIEW_KEY);
+      }
+      return !!hidden;
+    };
     window.__duckduckEditGrid = async payload => {
       const p = payload || {};
       const node = p.node || null;
