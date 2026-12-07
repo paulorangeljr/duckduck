@@ -8,10 +8,10 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import AzureOpenAILLM, ClaudeLLM, LLMError, SemanticConfig  # noqa: E402
-from duckduck.semantic import llm as llm_module  # noqa: E402
-from duckduck.semantic.generation import GenSource  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import AzureOpenAILLM, ClaudeLLM, LLMError, SemanticConfig  # noqa: E402
+from blendhouse.semantic import llm as llm_module  # noqa: E402
+from blendhouse.semantic.generation import GenSource  # noqa: E402
 
 from semantic_helpers import CATALOG_PATH  # noqa: E402
 
@@ -163,11 +163,11 @@ def test_claude_api_gateway_authenticating_by_header_needs_no_api_key():
 
 
 def _semantic(tmp_path, llms=None, **semantic):
-    """A duckduck.json with ``ai_providers`` at the top level (next to services) and ``semantic``."""
+    """A blendhouse.json with ``ai_providers`` at the top level (next to services) and ``semantic``."""
     data = {"services": {}, "semantic": {"catalog_path": CATALOG_PATH, **semantic}}
     if llms is not None:
         data["ai_providers"] = llms
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps(data))
     return SemanticConfig.load(DuckAPI(), str(path))
 
@@ -317,13 +317,13 @@ def test_each_stage_gets_its_own_client(tmp_path, monkeypatch):
     monkeypatch.setattr(SemanticConfig, "build_llm", lambda self, duck, stage=None: self.llm_config(stage)[0])
     gen = cfg.build_generator(DuckAPI())
     assert (gen.llm, gen.link_llm) == ("fast", "strong")
-    from duckduck.semantic import Catalog
+    from blendhouse.semantic import Catalog
     assert cfg.build_extractor(Catalog.load(CATALOG_PATH), DuckAPI()).llm == "fast"
 
 
 def test_generator_uses_the_link_llm_for_the_final_call():
-    from duckduck.semantic import CatalogGenerator
-    from duckduck.semantic.generation import GenEntity, GenField, GenVocabulary
+    from blendhouse.semantic import CatalogGenerator
+    from blendhouse.semantic.generation import GenEntity, GenField, GenVocabulary
 
     calls = []
 
@@ -357,15 +357,15 @@ def test_the_old_semantic_llm_key_says_it_was_renamed(tmp_path):
 
 def test_openrouter_chat_client_defaults():
     pytest.importorskip("openai")
-    from duckduck.semantic.llm import OpenRouterLLM
+    from blendhouse.semantic.llm import OpenRouterLLM
 
-    llm = OpenRouterLLM("anthropic/claude-x", api_key="or-key", default_headers={"X-Title": "duckduck"})
+    llm = OpenRouterLLM("anthropic/claude-x", api_key="or-key", default_headers={"X-Title": "blendhouse"})
     assert str(llm.client.base_url).rstrip("/") == "https://openrouter.ai/api/v1"
-    assert llm.client.api_key == "or-key" and llm.client._custom_headers["X-Title"] == "duckduck"
+    assert llm.client.api_key == "or-key" and llm.client._custom_headers["X-Title"] == "blendhouse"
 
 
 def test_openrouter_request_shape():
-    from duckduck.semantic.llm import OpenRouterLLM
+    from blendhouse.semantic.llm import OpenRouterLLM
 
     client = _azure_client()
     OpenRouterLLM("vendor/model", client=client, max_tokens=500, reasoning_effort="high").generate("S", "P", GenSource)
@@ -376,7 +376,7 @@ def test_openrouter_request_shape():
 
 def test_openrouter_key_from_env_or_a_clear_error(monkeypatch):
     pytest.importorskip("openai")
-    from duckduck.semantic.llm import OpenRouterLLM
+    from blendhouse.semantic.llm import OpenRouterLLM
 
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
         OpenRouterLLM("vendor/model")
@@ -391,7 +391,7 @@ def test_openrouter_entry_needs_a_model(tmp_path):
 
 def test_config_builds_an_openrouter_llm(tmp_path):
     pytest.importorskip("openai")
-    from duckduck.semantic.llm import OpenRouterLLM
+    from blendhouse.semantic.llm import OpenRouterLLM
 
     cfg = _config(tmp_path, {"provider": "openrouter", "model": "vendor/model", "require_parameters": False,
                              "authentication": {"type": "local", "api_key": "k"}})
@@ -409,7 +409,7 @@ OPENROUTER_JEV_ANSWER = {
 
 
 def test_jev_through_openrouter_decisions_api(tmp_path, monkeypatch):
-    from duckduck.semantic.decisions import DecisionState, JEVAdapter
+    from blendhouse.semantic.decisions import DecisionState, JEVAdapter
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
     sent = {}
@@ -441,7 +441,7 @@ def test_decisions_url_points_any_entry_at_another_host(tmp_path, monkeypatch):
         return r
 
     monkeypatch.setattr("requests.Session.post", fake_post)
-    from duckduck.semantic.decisions import DecisionState
+    from blendhouse.semantic.decisions import DecisionState
 
     cfg = _semantic(tmp_path, llms={"j": {"provider": "jev", "decisions_url": "https://gw.corp/decisions",
                                           "authentication": {"type": "local", "api_key": "k"}}},
@@ -489,7 +489,7 @@ class ScriptedJudge:
         self.calls = []
 
     def generate(self, system, prompt, output_model):
-        from duckduck.semantic.llm_decisions import _Scored, _Scores, _YesNo
+        from blendhouse.semantic.llm_decisions import _Scored, _Scores, _YesNo
 
         body = json.loads(prompt)
         self.calls.append((system, body, output_model))
@@ -500,8 +500,8 @@ class ScriptedJudge:
 
 
 def test_chat_model_decision_backend():
-    from duckduck.semantic.decisions import DecisionState, JEVAdapter
-    from duckduck.semantic.llm_decisions import DEFAULT_DECISION_PROMPT, LLMDecisionBackend
+    from blendhouse.semantic.decisions import DecisionState, JEVAdapter
+    from blendhouse.semantic.llm_decisions import DEFAULT_DECISION_PROMPT, LLMDecisionBackend
 
     judge = ScriptedJudge()
     engine = JEVAdapter(LLMDecisionBackend(judge))
@@ -517,8 +517,8 @@ def test_chat_model_decision_backend():
 
 
 def test_config_builds_a_chat_decision_engine_with_its_own_prompt(tmp_path, monkeypatch):
-    from duckduck.semantic.decisions import JEVAdapter
-    from duckduck.semantic.llm_decisions import LLMDecisionBackend
+    from blendhouse.semantic.decisions import JEVAdapter
+    from blendhouse.semantic.llm_decisions import LLMDecisionBackend
 
     monkeypatch.setattr(SemanticConfig, "_build_client", lambda self, name, cfg, duck: f"client:{name}")
     cfg = _semantic(tmp_path, llms=LLMS, decision_engine={"ai_provider": "fast", "system_prompt": "JUDGE", "timeout": 30})

@@ -6,13 +6,13 @@ import os
 import duckdb
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.pipeline import PipelineError, load_spec, run_pipeline
-from duckduck.pipeline.catalogs import (
+from blendhouse import DuckAPI
+from blendhouse.pipeline import PipelineError, load_spec, run_pipeline
+from blendhouse.pipeline.catalogs import (
     Column, GlueCatalog, TableInfo, UnityCatalog, arrow_to_hive, fits, hive_escape, make_catalog,
     partitions_from_files, plan_schema,
 )
-from duckduck.pipeline.spec import watch_key
+from blendhouse.pipeline.spec import watch_key
 
 boto3 = pytest.importorskip("boto3")
 moto = pytest.importorskip("moto")
@@ -353,8 +353,8 @@ def test_unity_delta_tables_take_new_columns_in_the_log(tmp_path):
 # -- where catalogs come from -------------------------------------------------------------------------------------------
 
 
-def test_catalogs_from_duckduck_json_and_unknown_names(tmp_path, monkeypatch):
-    config = tmp_path / "duckduck.json"
+def test_catalogs_from_blendhouse_json_and_unknown_names(tmp_path, monkeypatch):
+    config = tmp_path / "blendhouse.json"
     config.write_text(json.dumps({"services": {}, "catalogs": {"uc": {
         "type": "unity", "host": "https://h", "authentication": {"type": "local", "token": "from-config"}}}}))
     duck = DuckAPI()
@@ -367,7 +367,7 @@ def test_catalogs_from_duckduck_json_and_unknown_names(tmp_path, monkeypatch):
         built[name].warehouse = str(tmp_path / "w")
         return built[name]
 
-    monkeypatch.setattr("duckduck.pipeline.catalogs.make_catalog", fake)
+    monkeypatch.setattr("blendhouse.pipeline.catalogs.make_catalog", fake)
     spec = {"pipeline": "c", "sql": "SELECT 1 AS id", "target": {"catalog": "uc", "table": "s.t"}}
     run_pipeline(spec, duck=duck)
     assert built["uc"]._token == "from-config"
@@ -378,7 +378,7 @@ def test_catalogs_from_duckduck_json_and_unknown_names(tmp_path, monkeypatch):
 
 def test_validate_config_knows_catalogs():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import validate_config
+    from blendhouse.semantic.admin import validate_config
 
     ok = validate_config({"services": {}, "catalogs": {"lake": {"type": "glue"}}})
     assert not ok["errors"] and not any("catalogs" in w for w in ok["warnings"])
@@ -394,7 +394,7 @@ def spark():
     from pyspark.sql import SparkSession
 
     try:
-        session = (SparkSession.builder.master("local[1]").appName("duckduck-catalog-tests")
+        session = (SparkSession.builder.master("local[1]").appName("blendhouse-catalog-tests")
                    .config("spark.ui.enabled", "false").config("spark.ui.showConsoleProgress", "false")
                    .config("spark.sql.shuffle.partitions", "2").getOrCreate())
     except Exception as exc:  # no Java, …

@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
-from duckduck.semantic.hypotheses import HypothesisJudge, describe  # noqa: E402
+from blendhouse.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
+from blendhouse.semantic.hypotheses import HypothesisJudge, describe  # noqa: E402
 
 from test_answer_shapes import CATALOG, Jev, _duck  # noqa: E402
 
@@ -77,7 +77,7 @@ def test_readings_are_planned_in_parallel_and_judged_in_one_batch(monkeypatch):
 def test_the_readings_really_run_at_the_same_time():
     from types import SimpleNamespace
 
-    from duckduck.semantic.intent import ClarificationOption
+    from blendhouse.semantic.intent import ClarificationOption
 
     barrier = threading.Barrier(2, timeout=5)  # both readings must be planning at once to get past it
 

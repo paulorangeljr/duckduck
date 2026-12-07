@@ -8,11 +8,11 @@ import pytest
 pytest.importorskip("pydantic")
 yaml = pytest.importorskip("yaml")
 
-from duckduck.semantic import Catalog, SemanticConfig, SemanticSearch  # noqa: E402
-from duckduck.semantic.evaluation import calibrate_thresholds, evaluate  # noqa: E402
-from duckduck.semantic.feedback import FeedbackStore  # noqa: E402
-from duckduck.semantic.memory import CaseMemory, question_template  # noqa: E402
-from duckduck.semantic.suggest import CatalogSuggester, Suggestion, apply_suggestion  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticConfig, SemanticSearch  # noqa: E402
+from blendhouse.semantic.evaluation import calibrate_thresholds, evaluate  # noqa: E402
+from blendhouse.semantic.feedback import FeedbackStore  # noqa: E402
+from blendhouse.semantic.memory import CaseMemory, question_template  # noqa: E402
+from blendhouse.semantic.suggest import CatalogSuggester, Suggestion, apply_suggestion  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck, _jev_search  # noqa: E402
 
@@ -264,7 +264,7 @@ def test_applying_writes_the_catalog_and_keeps_a_backup(tmp_path):
 
 def test_accepted_wording_is_loaded_by_the_config(tmp_path):
     (tmp_path / "catalog.json").write_text(json.dumps(CATALOG))
-    cfg_file = tmp_path / "duckduck.json"
+    cfg_file = tmp_path / "blendhouse.json"
     cfg_file.write_text(json.dumps({"services": {}, "semantic": {"catalog_path": "catalog.json",
                                                                   "answer_shapes": {"count": {"wording": ["qtd"]}}}}))
     apply_suggestion(Suggestion("answer_wording", "lookup", "give me a rundown", "r"), "unused",
@@ -276,7 +276,7 @@ def test_accepted_wording_is_loaded_by_the_config(tmp_path):
 
 def test_feedback_config(tmp_path):
     (tmp_path / "catalog.json").write_text(json.dumps(CATALOG))
-    cfg_file = tmp_path / "duckduck.json"
+    cfg_file = tmp_path / "blendhouse.json"
     cfg_file.write_text(json.dumps({"services": {}, "semantic": {
         "catalog_path": "catalog.json", "feedback": {"enabled": True, "path": "fb.duckdb", "max_cases": 2}}}))
     cfg = SemanticConfig.load(None, str(cfg_file))

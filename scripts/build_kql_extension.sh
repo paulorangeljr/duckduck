@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the kql DuckDB extension (github.com/saoc90/kql-to-sql) that duckduck's KQL support uses,
-# and installs it where duckduck looks by default: ~/.duckduck/extensions/kql.duckdb_extension
+# Builds the kql DuckDB extension (github.com/saoc90/kql-to-sql) that blendhouse's KQL support uses,
+# and installs it where blendhouse looks by default: ~/.blendhouse/extensions/kql.duckdb_extension
 #
 #   scripts/build_kql_extension.sh            # the pinned commit
 #   KQL_TO_SQL_REF=main scripts/build_kql_extension.sh
@@ -12,8 +12,8 @@
 # Windows - run it from the Actions tab and download the file for your platform.
 set -euo pipefail
 
-REF="${KQL_TO_SQL_REF:-04ad97ab24d2d6e380412f965069db10058ec16d}"   # tested with duckduck
-DEST="${DUCKDUCK_KQL_EXTENSION:-$HOME/.duckduck/extensions/kql.duckdb_extension}"
+REF="${KQL_TO_SQL_REF:-04ad97ab24d2d6e380412f965069db10058ec16d}"   # tested with blendhouse
+DEST="${BLENDHOUSE_KQL_EXTENSION:-$HOME/.blendhouse/extensions/kql.duckdb_extension}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -31,9 +31,9 @@ git -C "$WORK/kql-to-sql" submodule update -q --init --depth 1
 git clone -q --depth 1 https://github.com/duckdb/extension-ci-tools \
   "$WORK/kql-to-sql/src/KqlToSql.DuckDbExtension/extension-ci-tools"
 
-# duckduck's addition: kql_syntax_errors(kql) - the Kusto parser's own syntax errors. kql_to_sql translates
+# blendhouse's addition: kql_syntax_errors(kql) - the Kusto parser's own syntax errors. kql_to_sql translates
 # whatever the parser recovered, so without it a typo quietly becomes another query
-# ("T | where x == 1 | projct a" -> "SELECT * FROM a"); duckduck checks this first.
+# ("T | where x == 1 | projct a" -> "SELECT * FROM a"); blendhouse checks this first.
 "$PY" - "$WORK/kql-to-sql/src/KqlToSql.DuckDbExtension/KqlExtension.cs" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
@@ -72,7 +72,7 @@ BUILT="$WORK/kql-to-sql/src/KqlToSql.DuckDbExtension/bin/Release/net10.0/${RID}/
 mkdir -p "$(dirname "$DEST")"
 cp "$BUILT" "$DEST"
 echo "Installed: $DEST"
-"$PY" - "$DEST" <<'PY' || echo "(couldn't check it with the duckdb Python package - install duckduck's requirements and try again)"
+"$PY" - "$DEST" <<'PY' || echo "(couldn't check it with the duckdb Python package - install blendhouse's requirements and try again)"
 import sys, duckdb
 c = duckdb.connect(config={"allow_unsigned_extensions": "true"})
 c.execute(f"LOAD '{sys.argv[1]}'")

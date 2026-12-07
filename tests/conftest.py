@@ -2,11 +2,11 @@ import os
 
 import pytest
 
-SPARK_ENV = "DUCKDUCK_SPARK_TESTS"
+SPARK_ENV = "BLENDHOUSE_SPARK_TESTS"
 
 
 def pytest_collection_modifyitems(config, items):
-    """Tests that start a local Spark (the ``spark`` fixture) are slow: off unless DUCKDUCK_SPARK_TESTS=1.
+    """Tests that start a local Spark (the ``spark`` fixture) are slow: off unless BLENDHOUSE_SPARK_TESTS=1.
     The Spark contract tests that need no session still run."""
     if os.environ.get(SPARK_ENV) == "1":
         return

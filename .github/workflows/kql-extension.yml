@@ -1,8 +1,8 @@
 # Builds the kql DuckDB extension (KQL in the SQL tab) for each platform, so nobody needs the .NET SDK,
 # and publishes them on the "kql-extension" release (Releases, on the repo's page):
 #   kql-linux_amd64.duckdb_extension, kql-osx_arm64.duckdb_extension, kql-windows_amd64.duckdb_extension
-# Download the one for your platform, rename it kql.duckdb_extension and put it in ~/.duckduck/extensions/
-# (or point duckduck.json's "kql": {"extension": ...} at it). Run it again: Actions -> "kql extension" -> Run workflow.
+# Download the one for your platform, rename it kql.duckdb_extension and put it in ~/.blendhouse/extensions/
+# (or point blendhouse.json's "kql": {"extension": ...} at it). Run it again: Actions -> "kql extension" -> Run workflow.
 name: kql extension
 
 on:
@@ -41,7 +41,7 @@ jobs:
       - name: Build
         shell: bash
         env:
-          DUCKDUCK_KQL_EXTENSION: out/kql.duckdb_extension
+          BLENDHOUSE_KQL_EXTENSION: out/kql.duckdb_extension
         run: bash scripts/build_kql_extension.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -71,7 +71,7 @@ jobs:
       - name: Build
         shell: bash
         env:
-          DUCKDUCK_KQL_EXTENSION: out/kql.duckdb_extension
+          BLENDHOUSE_KQL_EXTENSION: out/kql.duckdb_extension
         run: bash scripts/build_kql_extension.sh
       - name: The newest glibc it needs (must be 2.28 at most)
         shell: bash
@@ -112,10 +112,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'NOTES'
-          The kql DuckDB extension that duckduck's KQL uses (built from [saoc90/kql-to-sql](https://github.com/saoc90/kql-to-sql), plus `kql_syntax_errors`).
+          The kql DuckDB extension that blendhouse's KQL uses (built from [saoc90/kql-to-sql](https://github.com/saoc90/kql-to-sql), plus `kql_syntax_errors`).
 
           1. Download the file for your platform: `linux_amd64` (glibc 2.28+: RHEL/Alma/Rocky 8+, Ubuntu 20.04+, Debian 10+), `osx_arm64` (Apple Silicon) or `windows_amd64`.
-          2. Rename it `kql.duckdb_extension` and put it in `~/.duckduck/extensions/` (Windows: `%USERPROFILE%\.duckduck\extensions\`) — or point `duckduck.json`'s `"kql": {"extension": "..."}` at it.
+          2. Rename it `kql.duckdb_extension` and put it in `~/.blendhouse/extensions/` (Windows: `%USERPROFILE%\.blendhouse\extensions\`) — or point `blendhouse.json`'s `"kql": {"extension": "..."}` at it.
           3. Restart `serve`: the SQL tab's KQL switch translates and joins every source.
 
           Rebuilt on every change to the build (Actions → *kql extension*).

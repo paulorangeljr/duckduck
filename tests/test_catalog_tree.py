@@ -6,9 +6,9 @@ import json
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common.kinds import catalog
-from duckduck.views import suggested_place
+from blendhouse import DuckAPI
+from blendhouse.common.kinds import catalog
+from blendhouse.views import suggested_place
 
 pytest.importorskip("fastapi")
 
@@ -52,7 +52,7 @@ def test_where_a_new_saved_table_goes():
 
 
 def test_a_saved_query_named_by_address_is_listed_under_its_connector_and_a_new_database_is_just_a_name():
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, _ = _duck()
     duck.register_view("s3.my_reports.big", {"sql": "SELECT n FROM s3.fin.t1"})
@@ -64,7 +64,7 @@ def test_a_saved_query_named_by_address_is_listed_under_its_connector_and_a_new_
 
 
 def test_the_catalog_is_read_once_and_a_refresh_says_what_is_new(tmp_path):
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, lake = _duck()
     console = SQLConsole(duck)
@@ -85,11 +85,11 @@ def test_the_catalog_is_read_once_and_a_refresh_says_what_is_new(tmp_path):
 def test_the_api_gives_each_table_a_stable_id_and_the_place(tmp_path):
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "lake.py").write_text(
         "import pandas as pd\n"
-        "from duckduck.common.kinds import catalog\n"
+        "from blendhouse.common.kinds import catalog\n"
         "class Lake:\n"
         "    @catalog(lists='table')\n"
         "    def tables(self, limit=None):\n"
@@ -98,8 +98,8 @@ def test_the_api_gives_each_table_a_stable_id_and_the_place(tmp_path):
         "        return pd.DataFrame({'n': [1]})\n"
         "lake = Lake()\n"
         "TABLES = {'tables': lake.tables, 'table': lake.table}\n")
-    (tmp_path / "duckduck.json").write_text(json.dumps({"services": {"s3": {"connector": "python", "module": "lake.py"}}}))
-    client = TestClient(serve(config_path=str(tmp_path / "duckduck.json"), run=False, allow_config_edit=True))
+    (tmp_path / "blendhouse.json").write_text(json.dumps({"services": {"s3": {"connector": "python", "module": "lake.py"}}}))
+    client = TestClient(serve(config_path=str(tmp_path / "blendhouse.json"), run=False, allow_config_edit=True))
     item = client.get("/api/tables/nested", params={"service": "s3"}).json()["tables"][0]
     assert item["id"] == 's3_tables|s3_table|[["database", "sec"], ["table_name", "proxy"]]'
     check = client.post("/api/views/check", json={"sql": "SELECT n FROM s3.sec.proxy WHERE n > 0"}).json()
@@ -111,7 +111,7 @@ def test_the_api_gives_each_table_a_stable_id_and_the_place(tmp_path):
 
 
 def test_the_page():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert "const treeOf = " in PAGE and "const dbSection = " in PAGE and "const placeOf = " in PAGE
     assert 'id="vconn"' in PAGE and 'id="vdb"' in PAGE and 'id="vtbl"' in PAGE and "function composeName(" in PAGE
@@ -121,11 +121,11 @@ def test_the_page():
 def _app(tmp_path, n):
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "lake.py").write_text(
         "import pandas as pd\n"
-        "from duckduck.common.kinds import catalog\n"
+        "from blendhouse.common.kinds import catalog\n"
         "class Lake:\n"
         "    @catalog(lists='table')\n"
         "    def tables(self, limit=None):\n"
@@ -134,8 +134,8 @@ def _app(tmp_path, n):
         "        return pd.DataFrame({'n': [1]})\n"
         "lake = Lake()\n"
         "TABLES = {'tables': lake.tables, 'table': lake.table}\n")
-    (tmp_path / "duckduck.json").write_text(json.dumps({"services": {"s3": {"connector": "python", "module": "lake.py"}}}))
-    client = TestClient(serve(config_path=str(tmp_path / "duckduck.json"), run=False, allow_config_edit=True))
+    (tmp_path / "blendhouse.json").write_text(json.dumps({"services": {"s3": {"connector": "python", "module": "lake.py"}}}))
+    client = TestClient(serve(config_path=str(tmp_path / "blendhouse.json"), run=False, allow_config_edit=True))
     nested = client.get("/api/tables/nested", params={"service": "s3"}).json()["tables"]
     return client, [{"table": x["table"], "args": x["args"]} for x in nested]
 
@@ -155,11 +155,11 @@ def test_register_all_saves_every_table_however_many(tmp_path):
         time.sleep(0.05)
     assert view["state"] == "done" and len(view["result"]["created"]) == 1389 and view["result"]["skipped"] == []
     assert any("Saving" in (e or {}).get("text", "") for e in view["events"])
-    assert len(json.loads((tmp_path / "duckduck.json").read_text())["views"]) == 1389
+    assert len(json.loads((tmp_path / "blendhouse.json").read_text())["views"]) == 1389
 
 
 def test_a_cancelled_register_all_saves_nothing(tmp_path):
-    from duckduck.common import progress
+    from blendhouse.common import progress
 
     client, items = _app(tmp_path, 60)
     real = progress.checkpoint
@@ -183,12 +183,12 @@ def test_a_cancelled_register_all_saves_nothing(tmp_path):
             time.sleep(0.05)
     finally:
         progress.checkpoint = real
-    assert "views" not in json.loads((tmp_path / "duckduck.json").read_text())
+    assert "views" not in json.loads((tmp_path / "blendhouse.json").read_text())
     assert client.get("/api/views").json()["views"] == []
 
 
 def test_the_page_shows_register_all_and_the_default_database():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="regstatus"' in PAGE and "function pollRegJob(" in PAGE and "background: true}" in PAGE
     assert 'let DEFAULT_DB = "duckdefault"' in PAGE and "c.default_database" in PAGE and "CLOSED_DBS" in PAGE  # a click closes even a lone one
@@ -201,9 +201,9 @@ def test_a_connection_s_own_database_is_in_the_name(tmp_path):
     pytest.importorskip("sqlalchemy")
     import sqlite3
 
-    from duckduck.addresses import native_database
-    from duckduck.connectors.databases.sql import SQLDatabase
-    from duckduck.semantic.admin import nested_group
+    from blendhouse.addresses import native_database
+    from blendhouse.connectors.databases.sql import SQLDatabase
+    from blendhouse.semantic.admin import nested_group
 
     con = sqlite3.connect(tmp_path / "shop.db")
     con.execute("create table orders(id int)")
@@ -236,7 +236,7 @@ def test_a_connection_s_own_database_is_in_the_name(tmp_path):
 def test_saved_tables_move_to_another_database_in_one_write(tmp_path):
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     client, items = _app(tmp_path, 3)
     client.post("/api/views/many", json={"items": items})
@@ -245,7 +245,7 @@ def test_saved_tables_move_to_another_database_in_one_write(tmp_path):
     moved = client.post("/api/views/move", json={"names": ["s3.db0.t0", "s3.db1.t1", "nope"], "database": "reports"}).json()
     assert moved["moved"] == [{"from": "s3.db0.t0", "to": "s3.reports.t0"}, {"from": "s3.db1.t1", "to": "s3.reports.t1"}]
     assert moved["skipped"] == [{"name": "nope", "why": "not a saved table"}]
-    assert sorted(json.loads((tmp_path / "duckduck.json").read_text())["views"]) == ["s3.db2.t2", "s3.reports.t0", "s3.reports.t1"]
+    assert sorted(json.loads((tmp_path / "blendhouse.json").read_text())["views"]) == ["s3.db2.t2", "s3.reports.t0", "s3.reports.t1"]
     assert client.post("/api/sql", json={"sql": "SELECT n FROM s3.reports.t0"}).json()["rows"] == [[1]]
     # onto a table behind the catalog (another one): refused — it would hide it
     assert client.post("/api/views", json={"name": "s3.mine.t1", "sql": "SELECT 1 AS x"}).status_code == 200
@@ -259,7 +259,7 @@ def test_saved_tables_move_to_another_database_in_one_write(tmp_path):
 
 
 def test_the_page_selects_and_moves():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="selmode"' in PAGE and 'id="selbar"' in PAGE and "function moveSelected(" in PAGE and "/api/views/move" in PAGE
 
@@ -267,8 +267,8 @@ def test_the_page_selects_and_moves():
 def test_the_default_database_is_named_in_the_config(tmp_path):
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import validate_config
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.admin import validate_config
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "nvd_fake.py").write_text(
         "import pandas as pd\n"
@@ -276,8 +276,8 @@ def test_the_default_database_is_named_in_the_config(tmp_path):
         "    return pd.DataFrame({'id': ['CVE-1']})\n"
         "TABLES = {'cves': cves}\n")
     config = {"services": {"nvd": {"connector": "python", "module": "nvd_fake.py"}}, "default_database": "home"}
-    (tmp_path / "duckduck.json").write_text(json.dumps(config))
-    client = TestClient(serve(config_path=str(tmp_path / "duckduck.json"), run=False))
+    (tmp_path / "blendhouse.json").write_text(json.dumps(config))
+    client = TestClient(serve(config_path=str(tmp_path / "blendhouse.json"), run=False))
     assert client.get("/api/connections").json()["default_database"] == "home"
     assert client.post("/api/sql", json={"sql": "SELECT id FROM nvd.home.cves"}).json()["rows"] == [["CVE-1"]]
     assert {t["name"]: t for t in client.get("/api/tables").json()}["nvd_cves"]["default_address"] == "nvd.home.cves"
@@ -297,23 +297,23 @@ def test_edit_fetches_just_that_saved_table_and_who_reads_it(tmp_path):
 
 
 def test_the_edit_dialog_says_it_is_loading():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert "Loading “${esc(name)}”…" in PAGE and "api(`/api/views/${encodeURIComponent(name)}`)" in PAGE and "Removing…" in PAGE
 
 
 def test_the_sql_editor_has_an_autocomplete():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="sqlac"' in PAGE and "function acContext(" in PAGE and "function tableItems(" in PAGE
     assert 'if (LANG !== "sql") { acClose(); return; }' in PAGE  # SQL mode only, for now
-    assert "rememberColumns(" in PAGE and "duckduck-columns" in PAGE and "arg.${p.name}" in PAGE
+    assert "rememberColumns(" in PAGE and "blendhouse-columns" in PAGE and "arg.${p.name}" in PAGE
 
 
 def test_the_sql_tab_has_query_tabs():
     """Each tab keeps its own query, language and result; a run keeps going while another tab is open."""
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="qtabs"' in PAGE and "function newTab(" in PAGE and "function switchTab(" in PAGE
-    assert "function sqlIntoTab(" in PAGE and "duckduck-sqltabs" in PAGE and "pollSqlJob(tab)" in PAGE
+    assert "function sqlIntoTab(" in PAGE and "blendhouse-sqltabs" in PAGE and "pollSqlJob(tab)" in PAGE
     assert "SQLJOB" not in PAGE  # jobs live on their tab, not in one global

@@ -10,8 +10,8 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
-from duckduck import DuckAPI, InsightVM
-from duckduck.common.logs import PageProgress, redact_url, set_verbose
+from blendhouse import DuckAPI, InsightVM
+from blendhouse.common.logs import PageProgress, redact_url, set_verbose
 
 ASSETS = [{"id": i, "hostName": f"{'web' if i % 3 else 'db'}-{i:03d}", "riskScore": i * 10} for i in range(1, 26)]
 
@@ -30,9 +30,9 @@ class Collect(logging.Handler):
 
 @pytest.fixture
 def logs():
-    """Collects everything the duckduck logger tree emits during a test."""
+    """Collects everything the blendhouse logger tree emits during a test."""
     handler = Collect()
-    root = logging.getLogger("duckduck")
+    root = logging.getLogger("blendhouse")
     root.addHandler(handler)
     yield handler
     root.removeHandler(handler)
@@ -122,7 +122,7 @@ def test_debug_shows_bodies_but_never_secrets(logs):
 
 
 def test_servicenow_token_request_is_logged_without_its_body(logs, monkeypatch):
-    from duckduck.connectors.api.servicenow import ServiceNow
+    from blendhouse.connectors.api.servicenow import ServiceNow
 
     sn = ServiceNow.from_oauth2(token_url="https://login.example/token", client_id="cid",
                                 client_secret="TOPSECRET", instance="dev1")
@@ -132,7 +132,7 @@ def test_servicenow_token_request_is_logged_without_its_body(logs, monkeypatch):
     response.request = requests.Request("POST", "https://login.example/token",
                                         data={"client_secret": "TOPSECRET"}).prepare()
     response.elapsed = timedelta(seconds=0.2)
-    monkeypatch.setattr("duckduck.connectors.api.servicenow.requests.post", lambda *a, **k: response)
+    monkeypatch.setattr("blendhouse.connectors.api.servicenow.requests.post", lambda *a, **k: response)
     set_verbose("debug")
     sn._ensure_token()
     text = logs.text()
@@ -164,12 +164,12 @@ def test_page_progress_estimates_from_row_totals(logs):
 
 
 def test_verbose_levels_and_env(monkeypatch, logs):
-    root = logging.getLogger("duckduck")
+    root = logging.getLogger("blendhouse")
     DuckAPI(verbose="debug")
     assert root.level == logging.DEBUG
     DuckAPI(verbose=False)
     assert root.level == logging.NOTSET and not [h for h in root.handlers if h is not logs]
-    monkeypatch.setenv("DUCKDUCK_VERBOSE", "info")
+    monkeypatch.setenv("BLENDHOUSE_VERBOSE", "info")
     DuckAPI()
     assert root.level == logging.INFO
     DuckAPI()  # handler attached once, not per instance
@@ -179,7 +179,7 @@ def test_verbose_levels_and_env(monkeypatch, logs):
 
 
 def test_quiet_by_default(logs, monkeypatch):
-    monkeypatch.delenv("DUCKDUCK_VERBOSE", raising=False)
+    monkeypatch.delenv("BLENDHOUSE_VERBOSE", raising=False)
     duck = DuckAPI()
     duck.register_api_function("t", lambda limit=None: [{"a": 1}])
     duck.sql("SELECT * FROM t").df()
@@ -193,7 +193,7 @@ def test_redact_url():
 def test_logging_never_breaks_the_request_it_describes(logs):
     from unittest.mock import MagicMock
 
-    from duckduck.common.logs import log_http
+    from blendhouse.common.logs import log_http
 
     set_verbose("info")
     weird = MagicMock()  # elapsed/status/content that can't be formatted

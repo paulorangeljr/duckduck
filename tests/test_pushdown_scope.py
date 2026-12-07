@@ -9,7 +9,7 @@ from typing import Optional
 
 import pandas as pd
 
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 
 def _duck():

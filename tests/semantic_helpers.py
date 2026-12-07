@@ -1,4 +1,4 @@
-"""Shared fixtures for the duckduck.semantic tests: the example catalog + sample sources."""
+"""Shared fixtures for the blendhouse.semantic tests: the example catalog + sample sources."""
 
 import importlib.util
 import os

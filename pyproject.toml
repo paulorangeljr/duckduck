@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "duckduck"
+name = "blendhouse"
 version = "0.1.0"
 description = "Query external APIs with SQL using DuckDB"
 requires-python = ">=3.10"
@@ -93,11 +93,11 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["duckduck*"]
-exclude = ["duckduck.notebook.labextension-src*"]
+include = ["blendhouse*"]
+exclude = ["blendhouse.notebook.labextension-src*"]
 
 [tool.setuptools.package-data]
-"duckduck.notebook" = ["labextensions/**/*"]
+"blendhouse.notebook" = ["labextensions/**/*"]
 
 [tool.setuptools.exclude-package-data]
-"duckduck.notebook" = ["labextension-src/**/*"]
+"blendhouse.notebook" = ["labextension-src/**/*"]

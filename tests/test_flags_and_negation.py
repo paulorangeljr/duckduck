@@ -7,11 +7,11 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import NVD, DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, CatalogGenerator, SemanticSearch  # noqa: E402
-from duckduck.semantic.extraction import RuleBasedExtractor  # noqa: E402
-from duckduck.semantic.generation import GenEntity, GenField, GenSource, GenVocabulary, _flag_values, _flag_words  # noqa: E402
-from duckduck.semantic.text import tokenize  # noqa: E402
+from blendhouse import NVD, DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, CatalogGenerator, SemanticSearch  # noqa: E402
+from blendhouse.semantic.extraction import RuleBasedExtractor  # noqa: E402
+from blendhouse.semantic.generation import GenEntity, GenField, GenSource, GenVocabulary, _flag_values, _flag_words  # noqa: E402
+from blendhouse.semantic.text import tokenize  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck  # noqa: E402
 from test_public_apis import LOG4SHELL, XSS, FakeNVD  # noqa: E402

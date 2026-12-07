@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic.timeparse import find_window  # noqa: E402
+from blendhouse.semantic.timeparse import find_window  # noqa: E402
 
 NOW = D(2026, 9, 25, 15, 0)  # a Friday
 
@@ -54,10 +54,10 @@ def test_no_window(question):
 def test_a_range_becomes_a_filter_on_the_time_field_and_is_not_a_value():
     import os
 
-    from duckduck.semantic import SemanticSearch, connect
+    from blendhouse.semantic import SemanticSearch, connect
 
     config = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "examples", "semantic", "duckduck.local.json")
+                          "examples", "semantic", "blendhouse.local.json")
     search = SemanticSearch.from_config(connect(config), config, clock=lambda: NOW)
     result = search.search("mostre os logins entre hoje e amanhã")
     assert result.status == "ok" and result.intent.target_entity == "event"  # "the logins": their records

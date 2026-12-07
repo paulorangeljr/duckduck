@@ -4,8 +4,8 @@ import warnings
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.semantic import (
+from blendhouse import DuckAPI
+from blendhouse.semantic import (
     Catalog,
     JEVAdapter,
     SemanticSearch,

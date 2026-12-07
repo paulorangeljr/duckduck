@@ -3,10 +3,10 @@
 import importlib
 import os
 
-import duckduck
-from duckduck._moved import MOVED
+import blendhouse
+from blendhouse._moved import MOVED
 
-PACKAGE = os.path.dirname(duckduck.__file__)
+PACKAGE = os.path.dirname(blendhouse.__file__)
 
 
 def test_every_old_name_is_the_module_at_its_new_place():
@@ -16,12 +16,12 @@ def test_every_old_name_is_the_module_at_its_new_place():
 
 
 def test_old_style_imports_and_attributes_keep_working():
-    from duckduck.pushdown import Condition
-    from duckduck.secrets import AzureKeyVaultSecrets, SecretsManager  # noqa: F401
-    from duckduck.servicenow import ServiceNow
+    from blendhouse.pushdown import Condition
+    from blendhouse.secrets import AzureKeyVaultSecrets, SecretsManager  # noqa: F401
+    from blendhouse.servicenow import ServiceNow
 
-    assert Condition is duckduck.common.pushdown.Condition and ServiceNow is duckduck.ServiceNow
-    assert duckduck.progress is importlib.import_module("duckduck.common.progress")
+    assert Condition is blendhouse.common.pushdown.Condition and ServiceNow is blendhouse.ServiceNow
+    assert blendhouse.progress is importlib.import_module("blendhouse.common.progress")
 
 
 def test_connectors_sit_in_a_folder_by_kind():
@@ -33,8 +33,8 @@ def test_connectors_sit_in_a_folder_by_kind():
         "databases": ["adx", "athena", "sql"],
         "local": ["files", "python_source"],
     }
-    from duckduck.connectors.registry import SERVICE_REGISTRY
+    from blendhouse.connectors.registry import SERVICE_REGISTRY
 
     for name, spec in SERVICE_REGISTRY.items():  # every registered connector lives under connectors/
         owner = getattr(spec.factory, "__self__", spec.factory)
-        assert owner.__module__.startswith("duckduck.connectors."), (name, owner.__module__)
+        assert owner.__module__.startswith("blendhouse.connectors."), (name, owner.__module__)

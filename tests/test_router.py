@@ -4,10 +4,10 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic.decisions import Classification  # noqa: E402
-from duckduck.semantic.evaluation import evaluate  # noqa: E402
-from duckduck.semantic.feedback import FeedbackStore  # noqa: E402
-from duckduck.semantic.router import ModeRouter  # noqa: E402
+from blendhouse.semantic.decisions import Classification  # noqa: E402
+from blendhouse.semantic.evaluation import evaluate  # noqa: E402
+from blendhouse.semantic.feedback import FeedbackStore  # noqa: E402
+from blendhouse.semantic.router import ModeRouter  # noqa: E402
 
 from test_modes import _search  # noqa: E402
 
@@ -135,7 +135,7 @@ def test_the_web_app():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     store = FeedbackStore()
     search, _ = _search(store)

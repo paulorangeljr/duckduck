@@ -1,7 +1,7 @@
-# Example semantic catalog for duckduck.semantic.
+# Example semantic catalog for blendhouse.semantic.
 #
 # Every source's `table:` is a table registered in DuckAPI — in production
-# that's whatever `duck.auto_register()` created from duckduck.json (e.g.
+# that's whatever `duck.auto_register()` created from blendhouse.json (e.g.
 # `glue_table` + `args: {database: ..., table_name: ...}` for a Glue/S3
 # table, `sqlserver_table` + `args: {table_name: dbo.Assets}` for a
 # database). Here they point at the in-memory sample tables registered by

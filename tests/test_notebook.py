@@ -1,5 +1,5 @@
-"""The Notebook tab: duckduck in an AWS Glue interactive session (duckduck.glue_session) and JupyterLab behind the web app
-(duckduck.notebook). No AWS account here: S3 is moto, the kernel a plain python3 one; the Glue kernel's magics
+"""The Notebook tab: blendhouse in an AWS Glue interactive session (blendhouse.glue_session) and JupyterLab behind the web app
+(blendhouse.notebook). No AWS account here: S3 is moto, the kernel a plain python3 one; the Glue kernel's magics
 are checked as text."""
 
 import json
@@ -9,11 +9,11 @@ import time
 
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.glue_session import (GlueError, artifact_uris, connect, glue_settings, magics, notebook_template, publish,
+from blendhouse import DuckAPI
+from blendhouse.glue_session import (GlueError, artifact_uris, connect, glue_settings, magics, notebook_template, publish,
                            pyspark_code)
-from duckduck.notebook import COOKIE, NotebookError, NotebookServer, notebook_problems
-from duckduck.semantic.admin import validate_config
+from blendhouse.notebook import COOKIE, NotebookError, NotebookServer, notebook_problems
+from blendhouse.semantic.admin import validate_config
 
 
 # ---- the Glue session's settings and the notebook it starts from ---------------------------------------------
@@ -39,21 +39,21 @@ def test_validate_config_knows_the_notebook_block():
 def test_magics_and_template_install_the_published_wheel_and_connect_to_its_config():
     settings = glue_settings({"notebook": {"glue": {
         "iam_role": "arn:aws:iam::123456789012:role/glue", "region": "us-east-1", "connections": ["vpc"],
-        "artifacts": "s3://minhaempresa-artifacts/duckduck/", "extra_python_modules": ["polars==1.30"]}}})
+        "artifacts": "s3://minhaempresa-artifacts/blendhouse/", "extra_python_modules": ["polars==1.30"]}}})
     text = magics(settings, version="9.9.9")
     assert "%iam_role arn:aws:iam::123456789012:role/glue" in text and "%region us-east-1" in text
     assert "%connections vpc" in text and "%idle_timeout 30" in text
-    assert ("%additional_python_modules s3://minhaempresa-artifacts/duckduck/duckduck-9.9.9-py3-none-any.whl,"
+    assert ("%additional_python_modules s3://minhaempresa-artifacts/blendhouse/blendhouse-9.9.9-py3-none-any.whl,"
             "polars==1.30") in text
     nb = notebook_template(settings, version="9.9.9")
     sources = ["".join(c["source"]) for c in nb["cells"]]
-    assert nb["metadata"]["kernelspec"]["name"] == "duckduck_glue_pyspark"  # Glue's kernel + SQL cells
+    assert nb["metadata"]["kernelspec"]["name"] == "blendhouse_glue_pyspark"  # Glue's kernel + SQL cells
     configure = next(s for s in sources if s.startswith("%%configure"))
     assert json.loads(configure.split("\n", 1)[1]) == {"--enable-glue-datacatalog": "true",
                                                        "--datalake-formats": "delta,iceberg"}
-    assert 'connect("s3://minhaempresa-artifacts/duckduck/duckduck.json")' in "".join(sources)
-    assert "from duckduck.glue_session import connect" in "".join(sources)  # duckduck.glue is the old connector
-    assert artifact_uris("s3://b", "1")["config"] == "s3://b/duckduck.json"
+    assert 'connect("s3://minhaempresa-artifacts/blendhouse/blendhouse.json")' in "".join(sources)
+    assert "from blendhouse.glue_session import connect" in "".join(sources)  # blendhouse.glue is the old connector
+    assert artifact_uris("s3://b", "1")["config"] == "s3://b/blendhouse.json"
 
 
 def test_template_says_what_is_missing():
@@ -78,7 +78,7 @@ def s3():
 
 
 def _config(tmp_path, services):
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": services}))
     return str(path)
 
@@ -87,15 +87,15 @@ def test_publish_uploads_the_wheel_and_config_and_connect_reads_it_back(tmp_path
     data = tmp_path / "data"
     data.mkdir()
     (data / "hosts.csv").write_text("host,os\nweb,linux\ndb,windows\n")
-    wheel = tmp_path / "duckduck-9.9.9-py3-none-any.whl"
+    wheel = tmp_path / "blendhouse-9.9.9-py3-none-any.whl"
     wheel.write_bytes(b"not really a wheel")
     # the session reads the config from S3: its paths are its own, so an absolute one here
     config = _config(tmp_path, {"lab": {"connector": "files", "path": str(data)}})
-    done = publish("s3://minhaempresa-artifacts/duckduck/", config_path=config, wheel=str(wheel), s3_client=s3)
+    done = publish("s3://minhaempresa-artifacts/blendhouse/", config_path=config, wheel=str(wheel), s3_client=s3)
     keys = sorted(o["Key"] for o in s3.list_objects_v2(Bucket="minhaempresa-artifacts")["Contents"])
-    assert keys == ["duckduck/duckduck-9.9.9-py3-none-any.whl", "duckduck/duckduck.json"]
-    assert done.config == "s3://minhaempresa-artifacts/duckduck/duckduck.json"
-    assert "%additional_python_modules s3://minhaempresa-artifacts/duckduck/duckduck-9.9.9" in done.report()
+    assert keys == ["blendhouse/blendhouse-9.9.9-py3-none-any.whl", "blendhouse/blendhouse.json"]
+    assert done.config == "s3://minhaempresa-artifacts/blendhouse/blendhouse.json"
+    assert "%additional_python_modules s3://minhaempresa-artifacts/blendhouse/blendhouse-9.9.9" in done.report()
 
     duck, reader = connect(done.config, spark=object(), s3_client=s3, quiet=True)
     assert sorted(duck.sql("SELECT host FROM lab_hosts ORDER BY host").df()["host"]) == ["db", "web"]
@@ -103,7 +103,7 @@ def test_publish_uploads_the_wheel_and_config_and_connect_reads_it_back(tmp_path
 
 
 def test_publish_refuses_a_config_with_secrets_written_in_it(tmp_path, s3):
-    wheel = tmp_path / "duckduck-1-py3-none-any.whl"
+    wheel = tmp_path / "blendhouse-1-py3-none-any.whl"
     wheel.write_bytes(b"x")
     config = _config(tmp_path, {"sn": {"connector": "servicenow", "instance": "dev1",
                                        "authentication": {"type": "local", "username": "u", "password": "p4ss"}}})
@@ -116,14 +116,14 @@ def test_publish_refuses_a_config_with_secrets_written_in_it(tmp_path, s3):
 
 def test_connect_names_the_missing_permission(s3):
     with pytest.raises(GlueError, match="s3:GetObject"):
-        connect("s3://minhaempresa-artifacts/nope/duckduck.json", spark=object(), s3_client=s3, quiet=True)
+        connect("s3://minhaempresa-artifacts/nope/blendhouse.json", spark=object(), s3_client=s3, quiet=True)
 
 
 # ---- the cell a click on a table adds -------------------------------------------------------------------------------
 
 @pytest.fixture
 def glue_duck():
-    from duckduck.connectors.lake.glue import GlueTable
+    from blendhouse.connectors.lake.glue import GlueTable
 
     glue = GlueTable.__new__(GlueTable)  # nothing is read: only the kind of table matters
     duck = DuckAPI()
@@ -148,7 +148,7 @@ def test_a_glue_catalog_table_is_read_by_spark_itself(glue_duck):
     assert pyspark_code(glue_duck, "SELECT * FROM security_proxy")["how"] == "spark.table"  # a saved table over one
 
 
-def test_anything_else_is_read_through_duckduck(glue_duck):
+def test_anything_else_is_read_through_blendhouse(glue_duck):
     cell = pyspark_code(glue_duck, "SELECT * FROM assets WHERE hostname = 'web' LIMIT 100")
     assert cell["how"] == "reader.sql"
     assert cell["code"].startswith('assets = reader.sql("""\nSELECT * FROM assets WHERE hostname = \'web\' LIMIT 100')
@@ -185,7 +185,7 @@ def test_new_notebook_writes_the_template_and_never_overwrites(tmp_path):
 def test_from_config_puts_notebooks_next_to_the_config(tmp_path):
     server = NotebookServer.from_config({"notebook": {"dir": "nbs", "glue": {"region": "eu-west-1"}}}, str(tmp_path))
     assert server.root_dir == str(tmp_path / "nbs") and server.glue["region"] == "eu-west-1"
-    assert server.kernels == ["duckduck_local", "duckduck_glue_pyspark"]  # local DuckDB first, then Glue
+    assert server.kernels == ["blendhouse_local", "blendhouse_glue_pyspark"]  # local DuckDB first, then Glue
     with pytest.raises(NotebookError, match="unknown key"):
         NotebookServer.from_config({"notebook": {"port": 1}}, str(tmp_path))
 
@@ -207,9 +207,9 @@ def jupyter(tmp_path_factory):
 def app_client(jupyter, glue_duck):
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.engine import SemanticSearch
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.engine import SemanticSearch
+    from blendhouse.semantic.server import create_app
 
     search = SemanticSearch.turned_off(glue_duck, "not needed here")
     app = create_app(lambda: search, store=None, console=SQLConsole(glue_duck), notebook=jupyter)
@@ -227,7 +227,7 @@ def test_the_proxy_needs_the_cookie_from_the_api(app_client, jupyter):
     assert status.status_code == 200 and "kernels" in status.json()
     assert list(app_client.get("/notebook/api/kernelspecs").json()["kernelspecs"]) == ["python3"]
     lab = app_client.get("/notebook/lab")
-    assert lab.status_code == 200 and "duckduck-notebook" in lab.text  # the extension is loaded
+    assert lab.status_code == 200 and "blendhouse-notebook" in lab.text  # the extension is loaded
     # a browser's own Origin would make Jupyter refuse a write; the proxy is the boundary
     made = app_client.post("/api/notebook/new", json={"name": "made here"})
     # python3 isn't a Glue kernel, but it is the one offered here
@@ -241,7 +241,7 @@ def test_a_kernel_runs_code_over_the_proxied_websocket(app_client):
     kernel = app_client.post("/notebook/api/kernels", json={"name": "python3"}).json()
     try:
         with app_client.websocket_connect(f"/notebook/api/kernels/{kernel['id']}/channels") as ws:
-            msg_id = "duckduck-test"
+            msg_id = "blendhouse-test"
             ws.send_text(json.dumps({
                 "header": {"msg_id": msg_id, "msg_type": "execute_request", "username": "t", "session": "s",
                            "version": "5.3", "date": ""},
@@ -266,10 +266,10 @@ def test_the_page_gets_cells_for_the_tables_it_lists(app_client):
     assert app_client.post("/api/notebook/code", json={"sql": ""}).status_code == 400
 
 
-# ---- in a browser: a click on a table adds a cell (opt-in: DUCKDUCK_BROWSER_TESTS=1) ------------------------------------
+# ---- in a browser: a click on a table adds a cell (opt-in: BLENDHOUSE_BROWSER_TESTS=1) ------------------------------------
 
-@pytest.mark.skipif(os.environ.get("DUCKDUCK_BROWSER_TESTS") != "1", reason="browser tests are off — set "
-                    "DUCKDUCK_BROWSER_TESTS=1 (needs Playwright's Chromium)")
+@pytest.mark.skipif(os.environ.get("BLENDHOUSE_BROWSER_TESTS") != "1", reason="browser tests are off — set "
+                    "BLENDHOUSE_BROWSER_TESTS=1 (needs Playwright's Chromium)")
 def test_clicking_a_table_adds_a_cell_in_jupyterlab(jupyter, glue_duck):
     import glob
     import socket
@@ -277,9 +277,9 @@ def test_clicking_a_table_adds_a_cell_in_jupyterlab(jupyter, glue_duck):
     import uvicorn
     from playwright.sync_api import sync_playwright
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.engine import SemanticSearch
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.engine import SemanticSearch
+    from blendhouse.semantic.server import create_app
 
     search = SemanticSearch.turned_off(glue_duck, "not needed here")
     app = create_app(lambda: search, store=None, console=SQLConsole(glue_duck), notebook=jupyter)
@@ -299,10 +299,10 @@ def test_clicking_a_table_adds_a_cell_in_jupyterlab(jupyter, glue_duck):
             jupyter.new_notebook("browser")  # no New-notebook button any more: the newest notebook opens on tab switch
             page.click('nav button[data-tab="notebook"]')
             page.wait_for_selector("#nbframe:not([hidden])", timeout=90000)
-            # the duckduck catalog is now a panel in JupyterLab's own left sidebar — open it and click a table
+            # the blendhouse catalog is now a panel in JupyterLab's own left sidebar — open it and click a table
             frame = page.frame_locator("#nbframe")
-            frame.locator('.lm-TabBar-tab[data-id="duckduck-tables"]').click()
-            frame.locator(".duckduck-tp-row", has_text="assets").first.click()
+            frame.locator('.lm-TabBar-tab[data-id="blendhouse-tables"]').click()
+            frame.locator(".blendhouse-tp-row", has_text="assets").first.click()
             frame.locator(".jp-Cell .cm-content", has_text='reader.sql("""').first.wait_for(timeout=30000)
             page.click('nav button[data-tab="sql"]')
             assert page.locator("#sqlon aside.tables").count() == 1  # the catalog lives in the SQL tab
@@ -312,10 +312,10 @@ def test_clicking_a_table_adds_a_cell_in_jupyterlab(jupyter, glue_duck):
 
 
 
-@pytest.mark.skipif(os.environ.get("DUCKDUCK_BROWSER_TESTS") != "1", reason="browser tests are off — set "
-                    "DUCKDUCK_BROWSER_TESTS=1 (needs Playwright's Chromium and pyspark)")
+@pytest.mark.skipif(os.environ.get("BLENDHOUSE_BROWSER_TESTS") != "1", reason="browser tests are off — set "
+                    "BLENDHOUSE_BROWSER_TESTS=1 (needs Playwright's Chromium and pyspark)")
 def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_duck):
-    """The toolbar switch, the duckduck kernel and the session together — on the local-Spark kernel (no AWS)."""
+    """The toolbar switch, the blendhouse kernel and the session together — on the local-Spark kernel (no AWS)."""
     import glob
     import socket
 
@@ -324,11 +324,11 @@ def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_du
     import uvicorn
     from playwright.sync_api import sync_playwright
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.engine import SemanticSearch
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.engine import SemanticSearch
+    from blendhouse.semantic.server import create_app
 
-    server = NotebookServer(str(tmp_path / "nbs"), kernels=["duckduck_local_pyspark"])
+    server = NotebookServer(str(tmp_path / "nbs"), kernels=["blendhouse_local_pyspark"])
     app = create_app(lambda: SemanticSearch.turned_off(glue_duck, "not needed here"), store=None,
                      console=SQLConsole(glue_duck), notebook=server)
     with socket.socket() as s:
@@ -356,51 +356,51 @@ def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_du
             frame.locator(".jp-Cell .jp-InputPrompt", has_text="[1]").first.wait_for(timeout=180000)
             # the next cell: SQL, over the DataFrame made above — only the SQL is written, and run at once: its
             # DataFrame is named after the table it reads (hosts → hosts_df, never hosts itself)
-            frame.locator(".duckduck-langswitch select").select_option("sql")
+            frame.locator(".blendhouse-langswitch select").select_option("sql")
             frame.locator(".jp-Cell.jp-mod-active .cm-content").click()
             page.keyboard.type("SELECT os, count(*) AS n FROM hosts GROUP BY os ORDER BY os")
             page.keyboard.press("Shift+Enter")
-            result = frame.locator(".duckduck-sqlres").first
+            result = frame.locator(".blendhouse-sqlres").first
             result.locator("table").wait_for(timeout=120000)
-            info = result.locator(".duckduck-info").get_attribute("title")  # how it was made: behind the ⓘ
+            info = result.locator(".blendhouse-info").get_attribute("title")  # how it was made: behind the ⓘ
             assert "hosts_df = spark.sql" in info and "temp views from DataFrames: hosts" in info
-            sql_cell = frame.locator(".jp-Cell.duckduck-sql").first
+            sql_cell = frame.locator(".jp-Cell.blendhouse-sql").first
             assert "%%sql" not in sql_cell.locator(".cm-content").inner_text()
             # its name sits on the cell itself, under the SQL
-            assert sql_cell.locator(".duckduck-dfname").input_value() == "hosts_df"
+            assert sql_cell.locator(".blendhouse-dfname").input_value() == "hosts_df"
             # the next cell is SQL already: the language picked last sticks (and is kept in the notebook)
-            frame.locator(".jp-Cell.jp-mod-active.duckduck-sql").wait_for(timeout=10000)
-            assert frame.locator(".duckduck-langswitch select").input_value() == "sql"
+            frame.locator(".jp-Cell.jp-mod-active.blendhouse-sql").wait_for(timeout=10000)
+            assert frame.locator(".blendhouse-langswitch select").input_value() == "sql"
             # another SQL cell, named by hand
             frame.locator(".jp-Cell.jp-mod-active .cm-content").click()
             page.keyboard.type("SELECT 1 AS one")
-            name = frame.locator(".jp-Cell.jp-mod-active .duckduck-dfname")
+            name = frame.locator(".jp-Cell.jp-mod-active .blendhouse-dfname")
             name.click()
             page.keyboard.press("Control+a")
             page.keyboard.type("hosts_df")  # another cell's DataFrame: refused, a free name offered
-            frame.locator(".jp-Cell.jp-mod-active .duckduck-dfmsg.error",
+            frame.locator(".jp-Cell.jp-mod-active .blendhouse-dfmsg.error",
                           has_text="already leaves a DataFrame called").wait_for(timeout=10000)
             page.keyboard.press("Control+a")
             page.keyboard.type("counts")
             page.keyboard.press("Enter")
             frame.locator(".jp-Cell.jp-mod-active .cm-content").click()
             page.keyboard.press("Shift+Enter")
-            frame.locator('.duckduck-sqlres .duckduck-info[title^="counts = spark.sql"]').wait_for(timeout=60000)
+            frame.locator('.blendhouse-sqlres .blendhouse-info[title^="counts = spark.sql"]').wait_for(timeout=60000)
             # back to PySpark: the cell becomes the code it stood for
             sql_cell.click()
-            frame.locator(".duckduck-langswitch select").select_option("python")
+            frame.locator(".blendhouse-langswitch select").select_option("python")
             frame.locator(".jp-Cell.jp-mod-active .cm-content", has_text='hosts_df = spark.sql("""').wait_for(
                 timeout=10000)
             # and the DataFrame is there for the next PySpark cell (the one left empty after counts is SQL: back
             # to PySpark — which then sticks)
             frame.locator(".jp-Cell").last.locator(".cm-content").click()
-            frame.locator(".duckduck-langswitch select").select_option("python")
-            assert frame.locator(".jp-Cell.duckduck-sql").count() == 1  # only counts' cell is SQL now
+            frame.locator(".blendhouse-langswitch select").select_option("python")
+            assert frame.locator(".jp-Cell.blendhouse-sql").count() == 1  # only counts' cell is SQL now
             frame.locator(".jp-Cell").last.locator(".cm-content").click()
             page.keyboard.type("hosts_df.where('n > 1').collect()")
             page.keyboard.press("Shift+Enter")
             frame.locator(".jp-OutputArea-output", has_text="Row(os='linux', n=2)").wait_for(timeout=60000)
-            assert "duckduck-sql" not in (frame.locator(".jp-Cell.jp-mod-active").get_attribute("class") or "")
+            assert "blendhouse-sql" not in (frame.locator(".jp-Cell.jp-mod-active").get_attribute("class") or "")
             browser.close()
     finally:
         server.stop()
@@ -408,18 +408,18 @@ def test_a_cell_switched_to_sql_leaves_a_dataframe_for_pyspark(tmp_path, glue_du
 
 # ---- SQL cells: %%sql → df = spark.sql(...), and back ----------------------------------------------------------------
 
-from duckduck.notebook import sqlcells  # noqa: E402
+from blendhouse.notebook import sqlcells  # noqa: E402
 
 
 def test_sql_header_names_the_dataframe_and_the_engine():
     assert sqlcells.parse_header("%%sql") == {"name": "df", "engine": "spark", "show": 100}
-    assert sqlcells.parse_header("%%sql assets --duckduck --show 5") == {"name": "assets", "engine": "duckduck",
+    assert sqlcells.parse_header("%%sql assets --blendhouse --show 5") == {"name": "assets", "engine": "blendhouse",
                                                                          "show": 5}
     for bad in ("%%sql a b", "%%sql --show", "%%sql __x"):
         with pytest.raises(sqlcells.SqlCellError):
             sqlcells.parse_header(bad)
     assert sqlcells.split_cell(["# a note", "%%sql x", "SELECT 1"]) == ("%%sql x", "SELECT 1")
-    assert sqlcells.header_for("df", "duckduck") == "%%sql --duckduck"
+    assert sqlcells.header_for("df", "blendhouse") == "%%sql --blendhouse"
 
 
 class _Schema:
@@ -467,7 +467,7 @@ def test_session_code_leaves_the_dataframe_and_reads_dataframes_as_views():
     assert result["rows"] == [["linux", 2], ["windows", None]] and result["views"] == ["hosts"]
     shown = sqlcells.render(result)
     # how it was made sits behind the ⓘ (a title), not on a line of its own above the table
-    assert "<th" in shown["text/html"] and 'class="duckduck-info"' in shown["text/html"]
+    assert "<th" in shown["text/html"] and 'class="blendhouse-info"' in shown["text/html"]
     assert "counts = spark.sql(…) — also in _sqldf" in shown["text/html"]
     assert "temp views from DataFrames: hosts" in shown["text/html"]
     assert "</code> = spark.sql" not in shown["text/html"]
@@ -476,22 +476,22 @@ def test_session_code_leaves_the_dataframe_and_reads_dataframes_as_views():
         sqlcells.session_code("%%sql", "  ")
 
 
-def test_duckduck_sql_cells_need_the_reader():
+def test_blendhouse_sql_cells_need_the_reader():
     pytest.importorskip("pyspark")  # the Spark session code imports pyspark before reaching the reader check
     scope = {}
     with pytest.raises(NameError, match="connect"):
-        exec(sqlcells.session_code("%%sql --duckduck", "SELECT 1"), scope)
+        exec(sqlcells.session_code("%%sql --blendhouse", "SELECT 1"), scope)
 
 
 def test_the_switch_keeps_sql_cells_as_sql_alone_and_the_metadata_makes_them_run_as_sql():
-    meta = {"duckduck": {"language": "sql", "engine": "spark", "name": "counts"}}
+    meta = {"blendhouse": {"language": "sql", "engine": "spark", "name": "counts"}}
     assert sqlcells.from_metadata("SELECT 1", meta) == "%%sql counts\nSELECT 1"
-    duckduck = {"duckduck": {"language": "sql", "engine": "duckduck", "name": "df", "show": 5}}
-    assert sqlcells.from_metadata("SELECT 1", duckduck) == "%%sql --duckduck --show 5\nSELECT 1"
+    blendhouse = {"blendhouse": {"language": "sql", "engine": "blendhouse", "name": "df", "show": 5}}
+    assert sqlcells.from_metadata("SELECT 1", blendhouse) == "%%sql --blendhouse --show 5\nSELECT 1"
     assert sqlcells.from_metadata("%%sql x\nSELECT 1", meta) == "%%sql x\nSELECT 1"  # written by hand: as is
     assert sqlcells.from_metadata("x = 1", None) == "x = 1"
-    assert sqlcells.from_metadata("x = 1", {"duckduck": {"language": "python"}, "cellId": "a"}) == "x = 1"
-    bad_name = {"duckduck": {"language": "sql", "name": "1; import os"}}
+    assert sqlcells.from_metadata("x = 1", {"blendhouse": {"language": "python"}, "cellId": "a"}) == "x = 1"
+    bad_name = {"blendhouse": {"language": "sql", "name": "1; import os"}}
     assert sqlcells.from_metadata("SELECT 1", bad_name) == "%%sql\nSELECT 1"  # never a name that isn't one
 
 
@@ -499,21 +499,21 @@ def test_the_kernel_reads_the_cells_metadata():
     pytest.importorskip("aws_glue_interactive_sessions_kernel")
     import inspect
 
-    from duckduck.notebook.kernel import _kernel_class
+    from blendhouse.notebook.kernel import _kernel_class
 
     assert "cell_meta" in inspect.signature(_kernel_class().do_execute).parameters  # ipykernel then hands it over
 
 
 def test_the_kernel_sends_session_code_for_sql_and_shows_the_answer_as_a_table():
     pytest.importorskip("aws_glue_interactive_sessions_kernel")
-    from duckduck.notebook.kernel import _kernel_class
+    from blendhouse.notebook.kernel import _kernel_class
 
     kernel = _kernel_class()
     sent, errors = [], []
     fake = type("K", (), {"iopub_socket": None, "_send_error_output": lambda self, m: errors.append(m),
                           "send_response": lambda self, sock, kind, content: sent.append((kind, content))})()
     code = kernel._handle_sql_code(fake, ["%%sql hosts", "SELECT 1"])
-    assert "__duckduck_sql('SELECT 1', 'hosts', 'spark', 100)" in code
+    assert "__blendhouse_sql('SELECT 1', 'hosts', 'spark', 100)" in code
     assert kernel._handle_sql_code(fake, ["%%sql a b", "SELECT 1"]) is None and "doesn't take" in errors[0]
     payload = sqlcells.MARK + json.dumps({"name": "df", "columns": [["x", "int"]], "rows": [[1]], "show": 100,
                                           "more": False, "views": []}) + sqlcells.END
@@ -525,11 +525,11 @@ def test_glue_tables_and_others_come_as_sql_cells_too(glue_duck):
     glue = pyspark_code(glue_duck, "SELECT * FROM s3_data.security.proxy_logs WHERE status = 403 LIMIT 100")
     assert glue["sql"] == "%%sql proxy_logs\nSELECT * FROM security.proxy_logs\nWHERE status = 403"
     other = pyspark_code(glue_duck, "SELECT * FROM assets LIMIT 100")
-    assert other["sql"] == "%%sql assets --duckduck\nSELECT * FROM assets LIMIT 100"
+    assert other["sql"] == "%%sql assets --blendhouse\nSELECT * FROM assets LIMIT 100"
 
 
 def test_the_local_gateway_answers_like_a_glue_session():
-    from duckduck.notebook.kernel import LocalGateway
+    from blendhouse.notebook.kernel import LocalGateway
 
     gateway = LocalGateway()
     gateway.namespace["spark"] = None  # no session needed for plain Python
@@ -541,7 +541,7 @@ def test_the_local_gateway_answers_like_a_glue_session():
 
 # ---- the local DuckDB kernel: SQL cells run like the SQL tab (duck.sql), no Spark ------------------------------------
 
-from duckduck.notebook import kernel as nbkernel  # noqa: E402
+from blendhouse.notebook import kernel as nbkernel  # noqa: E402
 
 
 class _FakeRelation:
@@ -607,8 +607,8 @@ def test_run_local_reads_a_session_dataframe_as_a_table():
     prior = pd.DataFrame({"a": [1]})
     duck = _FakeDuck(pd.DataFrame({"a": [1]}), functions={"assets": object()})
     ns = {"prior": prior, "other": pd.DataFrame({"z": [9]}), "assets": pd.DataFrame({"a": [2]}), "duck": duck}
-    result = nbkernel.run_local(duck, ns, "%%sql j --duckduck", "SELECT * FROM prior JOIN assets USING (a)")
-    # `prior` is named and registered; `other` isn't named; `assets` is a duckduck table, not shadowed by the frame
+    result = nbkernel.run_local(duck, ns, "%%sql j --blendhouse", "SELECT * FROM prior JOIN assets USING (a)")
+    # `prior` is named and registered; `other` isn't named; `assets` is a blendhouse table, not shadowed by the frame
     assert duck.conn.registered == {"prior": prior} and result["views"] == ["prior"]
 
 
@@ -660,28 +660,28 @@ def test_the_local_kernel_is_offered_and_has_a_python_template():
     import importlib.util
 
     tmpl = nbkernel.local_notebook_template()
-    assert tmpl["metadata"]["kernelspec"]["name"] == "duckduck_local"
+    assert tmpl["metadata"]["kernelspec"]["name"] == "blendhouse_local"
     assert tmpl["metadata"]["kernelspec"]["language"] == "python"
     sql_cell = tmpl["cells"][0]  # no intro cell any more — the SQL cell is first
-    assert sql_cell["metadata"]["duckduck"]["language"] == "sql"
+    assert sql_cell["metadata"]["blendhouse"]["language"] == "sql"
     assert "SHOW TABLES" in "".join(sql_cell["source"])
     if importlib.util.find_spec("ipykernel"):  # offered whenever ipykernel is installed — no AWS, no Spark
-        assert "duckduck_local" in nbkernel.kernel_specs()
+        assert "blendhouse_local" in nbkernel.kernel_specs()
 
 
 def test_new_notebook_uses_the_local_template_for_the_duckdb_kernel(tmp_path):
-    server = NotebookServer(str(tmp_path / "nb"), kernels=["duckduck_local"])
+    server = NotebookServer(str(tmp_path / "nb"), kernels=["blendhouse_local"])
     path = server.new_notebook()  # the local kernel's default name and template
-    assert path == "duckduck.ipynb"
+    assert path == "blendhouse.ipynb"
     nb = json.loads((tmp_path / "nb" / path).read_text())
-    assert nb["metadata"]["kernelspec"]["name"] == "duckduck_local"
-    assert any(c.get("metadata", {}).get("duckduck", {}).get("language") == "sql" for c in nb["cells"])
+    assert nb["metadata"]["kernelspec"]["name"] == "blendhouse_local"
+    assert any(c.get("metadata", {}).get("blendhouse", {}).get("language") == "sql" for c in nb["cells"])
 
 
 def test_from_config_passes_the_config_path_for_the_local_kernels_duck(tmp_path):
     server = NotebookServer.from_config({"notebook": {"dir": "nbs"}}, str(tmp_path),
-                                        config_path=str(tmp_path / "duckduck.json"))
-    assert server.config_path == str(tmp_path / "duckduck.json")
+                                        config_path=str(tmp_path / "blendhouse.json"))
+    assert server.config_path == str(tmp_path / "blendhouse.json")
 
 
 def test_sql_cells_on_spark(spark):
@@ -707,7 +707,7 @@ def spark():
     from pyspark.sql import SparkSession
 
     try:
-        session = (SparkSession.builder.master("local[1]").appName("duckduck-notebook-tests")
+        session = (SparkSession.builder.master("local[1]").appName("blendhouse-notebook-tests")
                    .config("spark.ui.enabled", "false").config("spark.ui.showConsoleProgress", "false")
                    .config("spark.sql.shuffle.partitions", "2").getOrCreate())
     except Exception as exc:  # no Java, …
@@ -724,14 +724,14 @@ def test_the_switch_conversions_and_automatic_names_in_javascript():
     node = shutil.which("node")
     if not node:
         pytest.skip("no node")
-    folder = os.path.join(os.path.dirname(__file__), "..", "duckduck", "notebook", "labextension-src")
+    folder = os.path.join(os.path.dirname(__file__), "..", "blendhouse", "notebook", "labextension-src")
     done = subprocess.run([node, "toggle.test.mjs"], cwd=folder, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stdout.strip() == "ok", done.stderr
 
 
 # ---- a notebook as a presentation --------------------------------------------------------------------------------
 
-from duckduck.notebook import present  # noqa: E402
+from blendhouse.notebook import present  # noqa: E402
 
 
 def _items():
@@ -781,11 +781,11 @@ def test_an_empty_presentation_says_what_to_do():
 
 def test_the_presentation_page_is_self_contained_and_editable():
     html = present.present_html(_items(), title="Inventory review", notebook="notebooks/inv.ipynb")
-    assert html.startswith("<!doctype html>") and 'id="duckduck-deck"' in html
+    assert html.startswith("<!doctype html>") and 'id="blendhouse-deck"' in html
     # the rows travel as JSON, never as HTML: a cell holding a script tag cannot close ours
     assert "<script>alert(1)</script>" not in html
     assert "\\u003cscript>alert(1)" in html
-    assert json.loads(html.split('id="duckduck-deck">')[1].split("</script>")[0]
+    assert json.loads(html.split('id="blendhouse-deck">')[1].split("</script>")[0]
                       .replace("\\u003c", "<"))["slides"][1]["rows"][2][0] == "<script>alert(1)</script>"
     # the story controls the user asked for, and nothing loaded from the network
     for control in ("＋ Slide", "▶ Present", "⬇ Download", "✕ Remove", "contenteditable"):

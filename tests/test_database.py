@@ -5,8 +5,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-import duckduck.connectors.databases.sql as database_module
-from duckduck import SQLDatabase
+import blendhouse.connectors.databases.sql as database_module
+from blendhouse import SQLDatabase
 
 
 def _make_db(monkeypatch):
@@ -204,7 +204,7 @@ def test_iter_table_yields_chunks_from_a_server_side_cursor(tmp_path):
 
 
 def test_iter_table_of_nothing_yields_the_columns(tmp_path):
-    from duckduck.common.pushdown import Condition
+    from blendhouse.common.pushdown import Condition
 
     db = _sqlite(tmp_path)
     (only,) = list(db.iter_table("customers", where=[Condition("id", "gt", 99)]))
@@ -227,7 +227,7 @@ def test_date_values_are_bound_as_dates_not_text():
 
     import sqlalchemy as sa
 
-    from duckduck.common.pushdown import Condition
+    from blendhouse.common.pushdown import Condition
 
     tbl = sa.Table("t", sa.MetaData(), sa.Column("opened", sa.DateTime), sa.Column("day", sa.Date),
                    sa.Column("at", sa.Time), sa.Column("name", sa.String), sa.Column("n", sa.Integer))
@@ -275,7 +275,7 @@ def test_oracle_tables_leave_out_the_schemas_oracle_maintains(monkeypatch):
 
 
 def test_a_connection_string_takes_its_credentials_from_the_secret():
-    """One form for every engine: the URL in duckduck.json with ``${key}``, the values in the secret — escaped,
+    """One form for every engine: the URL in blendhouse.json with ``${key}``, the values in the secret — escaped,
     so a password with ``@ / : %`` stays one password (checked against Oracle with ``p@ss/w:rd%9``)."""
     import sqlalchemy as sa
 
@@ -290,7 +290,7 @@ def test_a_connection_string_takes_its_credentials_from_the_secret():
 
 
 def test_auto_register_fills_the_connection_string_from_the_authentication_block(tmp_path):
-    from duckduck import DuckAPI
+    from blendhouse import DuckAPI
 
     db_file = tmp_path / "x.db"
     duck = DuckAPI()
@@ -310,7 +310,7 @@ def test_placeholders_are_escaped_only_where_the_url_needs_it():
 
 
 def test_a_connection_string_of_placeholders_isnt_masked_but_one_with_a_password_is():
-    from duckduck.system import mask
+    from blendhouse.system import mask
 
     shown = "oracle+oracledb://${username}:${password}@db:1521/?service_name=X"
     assert mask({"connection_string": shown}) == {"connection_string": shown}

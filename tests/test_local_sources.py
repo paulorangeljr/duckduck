@@ -7,9 +7,9 @@ import textwrap
 import duckdb
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.connectors.local.files import LocalFiles, table_name_for
-from duckduck.connectors.local.python_source import PythonSource
+from blendhouse import DuckAPI
+from blendhouse.connectors.local.files import LocalFiles, table_name_for
+from blendhouse.connectors.local.python_source import PythonSource
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -144,7 +144,7 @@ def test_same_stem_in_two_folders_does_not_clash(tmp_path):
 
 def test_relative_paths_resolve_against_the_config_file(tmp_path, data_dir, monkeypatch):
     _module(tmp_path, "TABLES = {'hosts': lambda limit=None: [{'h': 'x'}]}\n")
-    cfg = tmp_path / "duckduck.local.json"
+    cfg = tmp_path / "blendhouse.local.json"
     cfg.write_text(json.dumps({"services": {
         "syn": {"connector": "python", "module": "synthetic.py", "table_prefix": ""},
         "local": {"connector": "files", "path": "data"},
@@ -193,7 +193,7 @@ def test_real_connectors_still_require_authentication():
 
 def test_examples_local_config_runs():
     duck = DuckAPI()
-    duck.auto_register(config_path=os.path.join(REPO, "examples", "local", "duckduck.local.json"))
+    duck.auto_register(config_path=os.path.join(REPO, "examples", "local", "blendhouse.local.json"))
     df = duck.sql(
         "SELECT count(*) AS n FROM assets a JOIN owners o ON a.ip = o.ip WHERE a.os = 'linux'"
     ).df()
@@ -202,16 +202,16 @@ def test_examples_local_config_runs():
 
 def test_examples_semantic_local_config_answers_from_the_cli(capsys):
     pytest.importorskip("pydantic")
-    from duckduck.semantic.__main__ import main
+    from blendhouse.semantic.__main__ import main
 
-    code = main(["--config", os.path.join(REPO, "examples", "semantic", "duckduck.local.json"),
+    code = main(["--config", os.path.join(REPO, "examples", "semantic", "blendhouse.local.json"),
                  "ask", "Which machines communicated with 203.0.113.9?"])
     out = capsys.readouterr().out
     assert code == 0 and "srv-build" in out and "ws-dave" in out
 
 
 def test_missing_relative_path_error_explains_the_resolution(tmp_path):
-    cfg = tmp_path / "duckduck.json"
+    cfg = tmp_path / "blendhouse.json"
     cfg.write_text(json.dumps({"services": {"files": {"connector": "files", "path": "data"}}}))
     with pytest.raises(ValueError) as info:
         DuckAPI().auto_register(config_path=str(cfg))

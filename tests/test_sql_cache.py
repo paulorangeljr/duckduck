@@ -1,12 +1,12 @@
-"""The source cache: what a source returned is reused for the same call within its ttl (``duckduck.cache``)."""
+"""The source cache: what a source returned is reused for the same call within its ttl (``blendhouse.cache``)."""
 
 import json
 
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.cache import SourceCache, collecting, refreshing, seconds
+from blendhouse import DuckAPI
+from blendhouse.cache import SourceCache, collecting, refreshing, seconds
 
 
 class Clock:
@@ -111,7 +111,7 @@ def test_page_by_page_reads_are_kept_per_conditions_and_columns():
 
 
 def test_the_console_uses_it_by_default_and_says_so(tmp_path):
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, calls = _duck(cache=None)
     console = SQLConsole(duck)
@@ -125,9 +125,9 @@ def test_the_console_uses_it_by_default_and_says_so(tmp_path):
 
 
 def test_the_config_file_turns_it_off(tmp_path):
-    from duckduck.semantic.admin import SQLConsole, validate_config
+    from blendhouse.semantic.admin import SQLConsole, validate_config
 
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": {}, "sql_cache": False}))
     duck, calls = _duck(cache=None)
     duck._config_path = str(path)
@@ -142,8 +142,8 @@ def test_the_server_skips_and_clears_it():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.server import create_app
 
     duck, calls = _duck(cache=None)
     app = create_app(lambda: None, store=None, console=SQLConsole(duck))
@@ -156,7 +156,7 @@ def test_the_server_skips_and_clears_it():
 
 
 def test_the_page_can_run_without_the_cache():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="sqlfresh"' in PAGE and "cache: !fresh" in PAGE and "function cacheNote(" in PAGE
     assert "runSql(e.shiftKey)" in PAGE and 'id="sqlnocache"' in PAGE

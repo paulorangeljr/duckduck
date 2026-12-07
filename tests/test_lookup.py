@@ -6,9 +6,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, SemanticConfig, SemanticSearch  # noqa: E402
-from duckduck.semantic.shapes import AnswerShapes, load_answer_shapes  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticConfig, SemanticSearch  # noqa: E402
+from blendhouse.semantic.shapes import AnswerShapes, load_answer_shapes  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck  # noqa: E402
 
@@ -159,7 +159,7 @@ def test_your_wording_is_not_taken_as_a_value():
 
 def test_config_inline_or_file(tmp_path):
     (tmp_path / "shapes.yaml").write_text("lookup:\n  wording: [o que rola com]\n")
-    cfg_file = tmp_path / "duckduck.json"
+    cfg_file = tmp_path / "blendhouse.json"
     cfg_file.write_text(json.dumps({"services": {}, "semantic": {"answer_shapes": "shapes.yaml"}}))
     cfg = SemanticConfig.load(DuckAPI(), str(cfg_file))
     assert AnswerShapes(load_answer_shapes(cfg.answer_shapes, cfg.base_dir)).candidates("o que rola com x")[0] == ["lookup"]

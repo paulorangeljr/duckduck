@@ -5,11 +5,11 @@ import duckdb
 import pandas as pd
 import pytest
 
-import duckduck.connectors.databases.athena as athena_module
-from duckduck import DuckAPI
-from duckduck.common import progress
-from duckduck.connectors.databases.athena import Athena, AthenaError
-from duckduck.connectors.lake.lakehouse import LakehouseConnection
+import blendhouse.connectors.databases.athena as athena_module
+from blendhouse import DuckAPI
+from blendhouse.common import progress
+from blendhouse.connectors.databases.athena import Athena, AthenaError
+from blendhouse.connectors.lake.lakehouse import LakehouseConnection
 
 COLUMNS = [{"Name": "host", "Type": "string"}, {"Name": "n", "Type": "int"},
            {"Name": "tags", "Type": "array<string>"}]
@@ -133,9 +133,9 @@ def test_big_answers_come_back_as_unloaded_parquet_read_by_duckdb(tmp_path, monk
     df = a.table("logs", "events")
     assert df.to_dict("records") == [{"host": "a", "n": 1}]
     unload = fake.started[-1]["QueryString"]
-    assert unload.startswith("UNLOAD (SELECT * FROM \"logs\".\"events\") TO 's3://results/athena/duckduck-unload/")
+    assert unload.startswith("UNLOAD (SELECT * FROM \"logs\".\"events\") TO 's3://results/athena/blendhouse-unload/")
     assert "format = 'PARQUET'" in unload and "ResultReuseConfiguration" not in fake.started[-1]
-    assert listed[0][0] == "results" and deleted and all(k.startswith("athena/duckduck-unload/") for k in deleted)
+    assert listed[0][0] == "results" and deleted and all(k.startswith("athena/blendhouse-unload/") for k in deleted)
     # a small LIMIT goes through the API instead
     a.table("logs", "events", limit=10)
     assert not fake.started[-1]["QueryString"].startswith("UNLOAD")
@@ -170,7 +170,7 @@ def test_names_are_checked_and_values_escaped():
     a = Athena(client=FakeAthena(), results="api")
     with pytest.raises(ValueError, match="not an Athena"):
         a.table("logs", 'events"; DROP')
-    from duckduck.common.pushdown import Condition
+    from blendhouse.common.pushdown import Condition
     sql, complete = a._select("logs", "events", [Condition("host", "eq", "o'brien")], None)
     assert "\"host\" = 'o''brien'" in sql and complete
 

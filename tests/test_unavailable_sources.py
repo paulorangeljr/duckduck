@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
 
 from test_answer_shapes import ALERTS, CATALOG, OWNERS  # noqa: E402
 
@@ -88,7 +88,7 @@ def test_the_config_page_is_told_and_the_ask_page_is_not():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     search, _ = _search()
     client = TestClient(create_app(lambda: search, store=None))

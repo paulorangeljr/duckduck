@@ -11,10 +11,10 @@ import pandas as pd
 import pytest
 import requests
 
-from duckduck import DuckAPI
-from duckduck.common.retry import RetryPolicy, _retry_after
-from duckduck.connectors.api import okta as okta_module
-from duckduck.connectors.api.okta import ALL_USERS, Okta, OktaError
+from blendhouse import DuckAPI
+from blendhouse.common.retry import RetryPolicy, _retry_after
+from blendhouse.connectors.api import okta as okta_module
+from blendhouse.connectors.api.okta import ALL_USERS, Okta, OktaError
 
 BASE = "https://minhaempresa.okta.com"
 
@@ -364,6 +364,6 @@ def test_auto_register_makes_the_tables_and_a_saved_table_keeps_their_rules(tmp_
     assert {"okta_users", "okta_groups", "okta_group_members", "okta_apps", "okta_logs"} <= names
     assert duck.list_tables().set_index("name").loc["okta_users", "source"] == "Okta (Management API)"
     duck.register_view("okta.everyone", {"table": "okta_group_members", "args": {"group_id": "00g3"}})
-    from duckduck.common.pushdown import blocker_of
+    from blendhouse.common.pushdown import blocker_of
 
     assert blocker_of(duck.functions["okta_logs"]).__name__ == "log_blocker"

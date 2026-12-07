@@ -4,7 +4,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from duckduck.semantic import Catalog, LexicalRetriever
+from blendhouse.semantic import Catalog, LexicalRetriever
 from semantic_helpers import CATALOG_PATH
 
 

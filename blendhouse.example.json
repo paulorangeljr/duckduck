@@ -1,0 +1,410 @@
+{
+  "services": {
+    "sharepoint": {
+      "connector": "sharepoint",
+      "hostname": "company.sharepoint.com",
+      "site_path": "/teams/myteam",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "profile_name": "prod-account",
+        "secret_id": "prod/sharepoint/blendhouse"
+      }
+    },
+    "insightvm": {
+      "connector": "insightvm",
+      "host": "console.local",
+      "authentication": {
+        "type": "azure",
+        "vault_url": "https://my-vault.vault.azure.net/",
+        "tenant_id": "00000000-0000-0000-0000-000000000000",
+        "secret_id": "prod-insightvm",
+        "password": "$secret.svc_password"
+      }
+    },
+    "insightvm_dev": {
+      "connector": "insightvm",
+      "host": "dev.local",
+      "authentication": {
+        "type": "local",
+        "username": "a",
+        "password": "b"
+      }
+    },
+    "sqlserver": {
+      "connector": "database",
+      "authentication": {
+        "type": "local",
+        "connection_string": "mssql+pyodbc://user:pass@host:1433/db?driver=ODBC+Driver+17+for+SQL+Server"
+      }
+    },
+    "mysql": {
+      "connector": "database",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/mysql"
+      }
+    },
+    "sqlserver_from_rds_secret": {
+      "connector": "database",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/sqlserver-rds",
+        "drivername": "mssql+pyodbc",
+        "database": "$secret.dbname",
+        "query": {
+          "driver": "ODBC Driver 17 for SQL Server"
+        }
+      }
+    },
+    "oracle": {
+      "connector": "database",
+      "connection_string": "oracle+oracledb://${username}:${password}@oracle.minhaempresa.local:1521/?service_name=ORCLPDB1",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/oracle"
+      }
+    },
+    "servicenow": {
+      "connector": "servicenow",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/servicenow"
+      },
+      "timezone": "America/Sao_Paulo"
+    },
+    "servicenow_oauth2": {
+      "connector": "servicenow",
+      "authentication": {
+        "type": "local",
+        "token_url": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/token",
+        "client_id": "...",
+        "client_secret": "...",
+        "resource": "api://your-servicenow-app-id",
+        "api_base": "https://internal-gateway.company.com/v1/now"
+      },
+      "timezone": "America/Sao_Paulo"
+    },
+    "nvd": {
+      "connector": "nvd",
+      "authentication": {
+        "type": "aws",
+        "secret_id": "prod/nvd",
+        "api_key": "$secret.api_key"
+      }
+    },
+    "world": {
+      "connector": "restcountries",
+      "authentication": {
+        "type": "aws",
+        "secret_id": "prod/restcountries",
+        "api_key": "$secret.api_key"
+      }
+    },
+    "axonius": {
+      "connector": "axonius",
+      "authentication": {
+        "type": "local",
+        "instance": "axonius.company.com",
+        "api_key": "...",
+        "api_secret": "..."
+      }
+    },
+    "athena": {
+      "connector": "athena",
+      "workgroup": "primary",
+      "reuse_minutes": 60,
+      "authentication": {
+        "type": "local",
+        "region_name": "us-east-1",
+        "profile_name": "prod-account"
+      }
+    },
+    "airflow": {
+      "connector": "airflow",
+      "environment": "data-platform-prod",
+      "authentication": {
+        "type": "local",
+        "region_name": "us-east-1",
+        "profile_name": "prod-account"
+      }
+    },
+    "okta": {
+      "connector": "okta",
+      "domain": "minhaempresa.okta.com",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/okta/blendhouse"
+      }
+    },
+    "s3_data": {
+      "connector": "glue",
+      "authentication": {
+        "type": "local",
+        "region_name": "us-east-1",
+        "profile_name": "prod-account"
+      }
+    },
+    "adls": {
+      "connector": "blob_storage",
+      "authentication": {
+        "type": "local",
+        "account_name": "mystorageacct"
+      }
+    },
+    "adx_app_registration": {
+      "connector": "adx",
+      "cluster": "mycluster.westeurope",
+      "database": "SecurityLogs",
+      "authentication": {
+        "type": "azure",
+        "vault_url": "https://my-vault.vault.azure.net/",
+        "secret_id": "adx-app"
+      }
+    },
+    "adx_managed_identity": {
+      "connector": "adx",
+      "cluster": "https://mycluster.westeurope.kusto.windows.net",
+      "database": "SecurityLogs",
+      "notruncation": false,
+      "authentication": {
+        "type": "local",
+        "tenant_id": "00000000-0000-0000-0000-000000000000"
+      }
+    }
+  },
+  "views": {
+    "servicenow_incident": {
+      "table": "servicenow_table",
+      "args": {
+        "table_name": "incident"
+      },
+      "description": "ServiceNow incidents (the incident table, through the generic table function)"
+    },
+    "open_critical_incidents": {
+      "sql": "SELECT number, short_description, assigned_to FROM servicenow_incident WHERE priority = '1' AND active = 'true'",
+      "description": "Open P1 incidents"
+    }
+  },
+  "catalogs": {
+    "lake": {
+      "type": "glue",
+      "region": "us-east-1",
+      "warehouse": "s3://my-lake/warehouse/"
+    },
+    "azure_lake": {
+      "type": "unity",
+      "host": "https://adb-1234567890123456.7.azuredatabricks.net",
+      "catalog_name": "main",
+      "warehouse": "abfss://lake@mystorage.dfs.core.windows.net/warehouse",
+      "authentication": {
+        "type": "azure",
+        "vault_url": "https://my-vault.vault.azure.net/",
+        "secret_id": "databricks-token"
+      }
+    },
+    "polaris": {
+      "type": "iceberg",
+      "uri": "https://polaris.example.com/api/catalog",
+      "warehouse": "my_catalog",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/polaris",
+        "credential": "$secret.client_credential"
+      }
+    }
+  },
+  "lake": {
+    "catalog": "lake",
+    "layers": {
+      "raw": "s3://my-raw-layer",
+      "silver": "s3://my-silver-layer",
+      "gold": "s3://my-gold-layer"
+    },
+    "state": "s3://my-raw-layer/_blendhouse/state",
+    "sip_store": "s3://my-raw-layer/_blendhouse/sip",
+    "staging": "s3://my-raw-layer/_blendhouse/staging",
+    "memory_limit": "2GB",
+    "aws": {
+      "profile": "data-prod",
+      "region": "us-east-1"
+    }
+  },
+  "ai_providers": {
+    "jev": {
+      "provider": "jev",
+      "model": "typesafe-ai/jev",
+      "timeout": 15,
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/jev",
+        "api_key": "$secret.jev_api_key"
+      }
+    },
+    "jev_openrouter": {
+      "provider": "openrouter",
+      "api": "decisions",
+      "model": "typesafe/jev-1.13",
+      "authentication": {
+        "type": "aws",
+        "region_name": "us-east-1",
+        "secret_id": "prod/openrouter",
+        "api_key": "$secret.api_key"
+      }
+    },
+    "claude": {
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "effort": "high",
+      "authentication": {
+        "type": "azure",
+        "vault_url": "https://my-vault.vault.azure.net/",
+        "secret_id": "anthropic-api",
+        "api_key": "$secret.key"
+      }
+    },
+    "azure_gpt": {
+      "provider": "azure_openai",
+      "endpoint": "https://my-resource.openai.azure.com",
+      "deployment": "gpt-mini",
+      "api_version": "2024-10-21",
+      "authentication": {
+        "type": "azure",
+        "vault_url": "https://my-vault.vault.azure.net/",
+        "secret_id": "azure-openai",
+        "api_key": "$secret.key"
+      }
+    }
+  },
+  "pg_server": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 5433,
+    "database": "blendhouse",
+    "authentication": {
+      "type": "aws",
+      "region_name": "us-east-1",
+      "secret_id": "prod/blendhouse/pg-users"
+    },
+    "tls": {
+      "cert": "certs/server.crt",
+      "key": "certs/server.key"
+    },
+    "catalog_tables": true,
+    "catalog_refresh": 3600
+  },
+  "notebook": {
+    "enabled": false,
+    "dir": "notebooks",
+    "kernels": [
+      "blendhouse_glue_pyspark"
+    ],
+    "glue": {
+      "iam_role": "arn:aws:iam::123456789012:role/minhaempresa-glue-notebook",
+      "region": "us-east-1",
+      "glue_version": "5.0",
+      "worker_type": "G.1X",
+      "number_of_workers": 2,
+      "idle_timeout": 30,
+      "connections": [
+        "minhaempresa-vpc"
+      ],
+      "artifacts": "s3://minhaempresa-artifacts/blendhouse/",
+      "datalake_formats": "delta,iceberg"
+    }
+  },
+  "semantic": {
+    "catalog_path": "semantic_catalog.yaml",
+    "default_limit": 1000,
+    "feedback": {
+      "enabled": true,
+      "path": "feedback.duckdb",
+      "memory": true,
+      "max_cases": 3,
+      "min_similarity": 0.6,
+      "min_support": 2
+    },
+    "answer_shapes": {
+      "lookup": {
+        "wording": [
+          "o que rola com",
+          "ficha do"
+        ]
+      },
+      "count_by": {
+        "maybe_wording": [
+          "segundo"
+        ]
+      }
+    },
+    "allowed_sources": null,
+    "thresholds": {
+      "source": 0.8,
+      "field": 0.85,
+      "relationship": 0.9,
+      "critical": 0.98
+    },
+    "decision_engine": {
+      "ai_provider": "jev",
+      "retries": 2
+    },
+    "default_llm": "claude",
+    "extractor": {
+      "type": "llm",
+      "llm": "azure_gpt",
+      "on_error": "fallback"
+    },
+    "catalog_generation": {
+      "output_path": "generated_catalog.yaml",
+      "sample_rows": 5,
+      "api_docs": {
+        "insightvm": "docs/insightvm-openapi.json",
+        "servicenow:incidents": {
+          "location": "docs/servicenow-incident.md"
+        },
+        "axonius": {
+          "content": {
+            "tables": {
+              "devices": {
+                "description": "Devices correlated from every adapter.",
+                "fields": {
+                  "os_type": {
+                    "description": "Operating system family",
+                    "values": {
+                      "Windows": [
+                        "win"
+                      ],
+                      "Linux": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "tables": [
+        {
+          "name": "proxy_logs",
+          "table": "s3_data_table",
+          "args": {
+            "database": "security",
+            "table_name": "proxy_logs"
+          },
+          "notes": "Zscaler proxy logs, one row per HTTP request"
+        },
+        {
+          "name": "incidents",
+          "table": "servicenow_incidents"
+        }
+      ]
+    }
+  }
+}

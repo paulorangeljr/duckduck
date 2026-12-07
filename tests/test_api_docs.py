@@ -8,10 +8,10 @@ import pytest
 pytest.importorskip("pydantic")
 yaml = pytest.importorskip("yaml")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, CatalogGenerator, SemanticConfig  # noqa: E402
-from duckduck.semantic.apidocs import ApiDocs, DocsRef, html_to_text  # noqa: E402
-from duckduck.semantic.generation import GenField, GenSource, GenVocabulary  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, CatalogGenerator, SemanticConfig  # noqa: E402
+from blendhouse.semantic.apidocs import ApiDocs, DocsRef, html_to_text  # noqa: E402
+from blendhouse.semantic.generation import GenField, GenSource, GenVocabulary  # noqa: E402
 
 SPEC = {
     "openapi": "3.0.1",
@@ -228,7 +228,7 @@ def test_unreadable_docs_are_a_warning_not_a_failure():
 def test_config(tmp_path):
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "tickets.json").write_text(json.dumps({"fields": {"st": "State"}}))
-    cfg_file = tmp_path / "duckduck.json"
+    cfg_file = tmp_path / "blendhouse.json"
     cfg_file.write_text(json.dumps({"services": {}, "semantic": {"catalog_generation": {"api_docs": {
         "helpdesk": "docs/tickets.json",
         "insightvm": {"location": "https://example.com/api.json", "operation": "GET /api/3/assets"},
@@ -246,7 +246,7 @@ def test_config(tmp_path):
 def test_build_generator_resolves_paths_against_the_config_file(tmp_path, monkeypatch):
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "insightvm.json").write_text(json.dumps(SPEC))
-    cfg_file = tmp_path / "duckduck.json"
+    cfg_file = tmp_path / "blendhouse.json"
     cfg_file.write_text(json.dumps({"services": {}, "semantic": {"catalog_generation": {
         "api_docs": {"insightvm": "docs/insightvm.json"}}}}))
     monkeypatch.setattr(SemanticConfig, "build_llm", lambda self, duck, stage=None: LLM())

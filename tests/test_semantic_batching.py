@@ -8,8 +8,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import (  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import (  # noqa: E402
     Ask,
     Catalog,
     DecisionState,
@@ -21,7 +21,7 @@ from duckduck.semantic import (  # noqa: E402
     calibrate_thresholds,
     load_dataset,
 )
-from duckduck.semantic.decisions import CRITERIA  # noqa: E402
+from blendhouse.semantic.decisions import CRITERIA  # noqa: E402
 
 from semantic_helpers import CATALOG_PATH, DATASET_PATH, NOW, sample_sources  # noqa: E402
 
@@ -133,14 +133,14 @@ def test_jev_client_splits_a_batch_over_the_body_cap(monkeypatch):
 
 def test_jev_client_logs_cost(monkeypatch, caplog):
     client, _ = _jev(monkeypatch)
-    caplog.set_level(logging.INFO, logger="duckduck")
+    caplog.set_level(logging.INFO, logger="blendhouse")
     JEVAdapter(client).ask_batch(MIXED)
     assert "2 questions" in caplog.text and "400 tokens in" in caplog.text and "$0.000020" in caplog.text
     assert client.total_cost == pytest.approx(0.00002)
 
 
 def test_llm_decision_backend_answers_a_mixed_batch():
-    from duckduck.semantic.llm_decisions import LLMDecisionBackend, _Answer, _Answers, _Scored
+    from blendhouse.semantic.llm_decisions import LLMDecisionBackend, _Answer, _Answers, _Scored
 
     class Judge:
         def generate(self, system, prompt, output_model):
@@ -270,11 +270,11 @@ def test_calibration_moves_a_threshold_when_it_pays_off():
 
 
 def test_calibrate_cli(capsys):
-    from duckduck.semantic.__main__ import main
+    from blendhouse.semantic.__main__ import main
 
     from semantic_helpers import EXAMPLES
 
-    assert main(["--config", f"{EXAMPLES}/duckduck.local.json", "calibrate", DATASET_PATH]) == 0
+    assert main(["--config", f"{EXAMPLES}/blendhouse.local.json", "calibrate", DATASET_PATH]) == 0
     assert "calibrated on 6 labeled questions" in capsys.readouterr().out
 
 
@@ -321,10 +321,10 @@ def test_a_choice_between_fields_is_still_asked_with_the_entity_spelled_out(monk
 
 
 def test_a_weak_catalog_link_is_asked_even_when_it_is_the_only_field():
-    from duckduck.semantic.planner import QueryPlanner
+    from blendhouse.semantic.planner import QueryPlanner
 
     planner = QueryPlanner(Catalog.load(CATALOG_PATH), LexicalDecisionEngine())
-    from duckduck.semantic.intent import SemanticIntent
+    from blendhouse.semantic.intent import SemanticIntent
 
     check = planner._field_check(SemanticIntent(question="q"), "auth_logs.username", "x", 0.5, 0, settled=True)
     assert check[-1] is False

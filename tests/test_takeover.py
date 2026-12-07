@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck, _search  # noqa: E402
 
@@ -62,8 +62,8 @@ def test_the_web_app(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.server import create_app
 
     search = _search()
     client = TestClient(create_app(lambda: search, store=None, console=SQLConsole(search.duck)))
@@ -83,9 +83,9 @@ def test_the_dialog_is_told_what_it_would_get():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic import Catalog, SemanticSearch
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic import Catalog, SemanticSearch
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.server import create_app
 
     from test_answer_shapes import CATALOG, _duck
 
@@ -103,8 +103,8 @@ def test_the_dialog_is_told_what_it_would_get():
 
 
 def test_taking_over_an_unrated_answer_says_it_answered():
-    from duckduck.semantic.feedback import FeedbackStore
-    from duckduck.semantic.takeover import TAKEOVER_REASON
+    from blendhouse.semantic.feedback import FeedbackStore
+    from blendhouse.semantic.takeover import TAKEOVER_REASON
 
     store = FeedbackStore()
     search = SemanticSearch(Catalog.model_validate(CATALOG), _duck(), feedback=store)
@@ -124,9 +124,9 @@ def test_the_page_saves_feedback_as_it_is_given():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.feedback import FeedbackStore
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.feedback import FeedbackStore
+    from blendhouse.semantic.server import create_app
 
     store = FeedbackStore()
     search = SemanticSearch(Catalog.model_validate(CATALOG), _duck(), feedback=store)
@@ -147,7 +147,7 @@ def test_the_page_saves_feedback_as_it_is_given():
 
 
 def test_the_history_keeps_the_sql_and_the_feedback_to_replace():
-    from duckduck.semantic.feedback import FeedbackStore
+    from blendhouse.semantic.feedback import FeedbackStore
 
     store = FeedbackStore()
     search = SemanticSearch(Catalog.model_validate(CATALOG), _duck(), feedback=store)

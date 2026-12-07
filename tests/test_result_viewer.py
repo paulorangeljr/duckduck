@@ -10,8 +10,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic.admin import SQLConsole  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic.admin import SQLConsole  # noqa: E402
 
 
 def _console():
@@ -55,7 +55,7 @@ def test_the_web_app_serves_pages_and_csv():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
     from test_answer_shapes import _search
 
     search = _search()
@@ -75,7 +75,7 @@ def test_a_saved_tables_statement_is_shown_and_edited(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
     from test_saved_tables import _project
 
     path = _project(tmp_path, {"sn_incident": {"table": "sn_table", "args": {"table_name": "incident"}},
@@ -102,7 +102,7 @@ def test_a_saved_tables_statement_is_shown_and_edited(tmp_path):
 
 
 def test_the_page():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="viewer"' in PAGE and 'id="sqlexpand"' in PAGE and "data-expandrows" in PAGE and 'id="vwcsv"' in PAGE
     assert 'id="vstmt"' in PAGE and "data-editview=" in PAGE and "function editSavedTable(" in PAGE

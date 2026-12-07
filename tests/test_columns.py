@@ -52,8 +52,8 @@ def test_the_web_app():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.server import create_app
 
     search = _search()
     client = TestClient(create_app(lambda: search, store=None, console=SQLConsole(search.duck)))

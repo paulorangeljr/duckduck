@@ -7,14 +7,14 @@ local files (data/) queried together with SQL.
 
 import os
 
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main() -> None:
     duck = DuckAPI(verbose=True)  # shows what reaches each source and what DuckDB filters
-    duck.auto_register(config_path=os.path.join(HERE, "duckduck.local.json"))
+    duck.auto_register(config_path=os.path.join(HERE, "blendhouse.local.json"))
 
     print(duck.sql("SHOW TABLES"))
     print(duck.sql("""

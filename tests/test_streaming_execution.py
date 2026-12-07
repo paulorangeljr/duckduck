@@ -5,9 +5,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
-from duckduck.semantic.executor import ExecutionError  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic.executor import ExecutionError  # noqa: E402
 
 from test_answer_shapes import CATALOG  # noqa: E402
 

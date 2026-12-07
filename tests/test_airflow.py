@@ -4,9 +4,9 @@
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common import slicing
-from duckduck.connectors.api.airflow import Airflow, AirflowError
+from blendhouse import DuckAPI
+from blendhouse.common import slicing
+from blendhouse.connectors.api.airflow import Airflow, AirflowError
 
 
 class ClientError(Exception):
@@ -245,7 +245,7 @@ def test_order_by_and_limit_read_only_the_top_pages(desc, caplog):
     af, client = _airflow(runs=_many_runs())
     duck = _duck(af)
     sql = f"SELECT dag_run_id FROM airflow_dag_runs ORDER BY start_date {'DESC' if desc else ''} LIMIT 4"
-    with caplog.at_level(logging.INFO, logger="duckduck"):
+    with caplog.at_level(logging.INFO, logger="blendhouse"):
         got = [r[0] for r in duck.sql(sql).fetchall()]
     assert got == _expected(_many_runs(), "start_date", desc, 4)
     assert client.calls[0][1]["order_by"] == ("-" if desc else "") + "start_date"
@@ -272,7 +272,7 @@ def test_the_logical_date_is_execution_date_on_airflow_2_and_offset_is_counted()
 
 def test_a_server_that_ignores_the_order_is_read_to_the_end(caplog):
     af, client = _airflow(runs=_many_runs(), sorts=False)
-    with caplog.at_level("WARNING", logger="duckduck"):
+    with caplog.at_level("WARNING", logger="blendhouse"):
         got = [r[0] for r in _duck(af).sql("SELECT dag_run_id FROM airflow_dag_runs ORDER BY start_date DESC "
                                            "LIMIT 4").fetchall()]
     assert got == _expected(_many_runs(), "start_date", True, 4) and len(client.calls) == 7

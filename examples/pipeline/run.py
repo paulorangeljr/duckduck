@@ -4,17 +4,17 @@ Raw, silver and gold, fully offline — each a file of tables grouped by domain:
     python examples/pipeline/run.py
 
 Writes to examples/pipeline/lake/ (git-ignored): lake/<layer>/<database>/<table>, lake/_state, lake/_sip
-(the "lake" block of duckduck.pipeline.json).
+(the "lake" block of blendhouse.pipeline.json).
 """
 
 import os
 
-from duckduck.pipeline import Pipelines
+from blendhouse.pipeline import Pipelines
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# the connectors the SQL reads and the lake settings: duckduck.pipeline.json
-pipelines = Pipelines(config=os.path.join(HERE, "duckduck.pipeline.json"))
+# the connectors the SQL reads and the lake settings: blendhouse.pipeline.json
+pipelines = Pipelines(config=os.path.join(HERE, "blendhouse.pipeline.json"))
 
 raw = pipelines.domain(os.path.join(HERE, "raw_inventory.json"))        # tables: assets, owners
 silver = pipelines.domain(os.path.join(HERE, "silver_inventory.json"))  # tables: assets, owners

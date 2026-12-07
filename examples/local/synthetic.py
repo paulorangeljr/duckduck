@@ -1,6 +1,6 @@
 """
 Synthetic "API" for local runs — loaded by the `python` connector
-(see duckduck.local.json). Each function is a table; its parameters get
+(see blendhouse.local.json). Each function is a table; its parameters get
 push-down exactly like a real connector's, so the same SQL keeps working
 when the config points at the real source instead.
 """
@@ -9,7 +9,7 @@ import random
 from datetime import datetime, timedelta
 from typing import Optional
 
-from duckduck.common.pushdown import require_like
+from blendhouse.common.pushdown import require_like
 
 
 def tables(rows: int = 1000, seed: int = 7):

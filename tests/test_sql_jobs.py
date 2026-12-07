@@ -11,8 +11,8 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from duckduck.semantic.admin import SQLConsole  # noqa: E402
-from duckduck.semantic.server import create_app  # noqa: E402
+from blendhouse.semantic.admin import SQLConsole  # noqa: E402
+from blendhouse.semantic.server import create_app  # noqa: E402
 
 from test_answer_shapes import _search  # noqa: E402
 
@@ -120,7 +120,7 @@ def test_cancel_interrupts_duckdb_itself():
 
 
 def test_the_page_runs_sql_as_a_job():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="sqldebug"' in PAGE and "background: true" in PAGE and 'data-sqljob="pause"' in PAGE
 
@@ -149,7 +149,7 @@ def test_paused_then_stop_and_show_runs_the_query_on_what_was_read():
 
 
 def test_stop_ends_the_shared_pager_and_unread_sources_read_one_page():
-    from duckduck.common import progress, slicing
+    from blendhouse.common import progress, slicing
 
     asked = []
 
@@ -178,7 +178,7 @@ def test_result_and_viewer_pages_carry_each_columns_type():
 
 
 def test_the_page_keeps_the_log_open_and_offers_stop_and_show():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'data-sqljob="stop"' in PAGE and "LOG_OPEN[v.job_id]" in PAGE and "typeTag(" in PAGE
 
@@ -203,6 +203,6 @@ def test_what_each_source_will_be_sent_is_shown_before_it_is_read_and_checking_n
 
 
 def test_the_page_checks_push_down_as_you_type():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="sqlpd"' in PAGE and "livePushdownSoon" in PAGE and '"planned", "job:"' in PAGE

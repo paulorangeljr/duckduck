@@ -2,9 +2,9 @@
 The pipeline from Python — everything the command line does, through the
 Pipelines class:
 
-    python -m duckduck.pipeline plan FILE [--table T] →  pipelines.domain(FILE).plan(T)
-    python -m duckduck.pipeline run FILE [--table T]  →  pipelines.domain(FILE).run(T)
-    python -m duckduck.pipeline sip STORE --key K     →  pipelines.sip(key=K)
+    python -m blendhouse.pipeline plan FILE [--table T] →  pipelines.domain(FILE).plan(T)
+    python -m blendhouse.pipeline run FILE [--table T]  →  pipelines.domain(FILE).run(T)
+    python -m blendhouse.pipeline sip STORE --key K     →  pipelines.sip(key=K)
 
 Runs offline over examples/pipeline (writes to examples/pipeline/lake/):
 
@@ -13,13 +13,13 @@ Runs offline over examples/pipeline (writes to examples/pipeline/lake/):
 
 import os
 
-from duckduck.common.logs import set_verbose
-from duckduck.pipeline import PipelineError, Pipelines
+from blendhouse.common.logs import set_verbose
+from blendhouse.pipeline import PipelineError, Pipelines
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# the connectors the SQL reads and the "lake" settings (your duckduck.json)
-pipelines = Pipelines(config=os.path.join(HERE, "duckduck.pipeline.json"))
+# the connectors the SQL reads and the "lake" settings (your blendhouse.json)
+pipelines = Pipelines(config=os.path.join(HERE, "blendhouse.pipeline.json"))
 
 raw = pipelines.domain(os.path.join(HERE, "raw_inventory.json"))
 silver = pipelines.domain(os.path.join(HERE, "silver_inventory.json"))
@@ -61,9 +61,9 @@ def main() -> None:
     # Spark instead of DuckDB: "engine": "spark" in the file, and the session given once
     #   Pipelines(config=..., spark=spark)
     #
-    # A catalog built in code (instead of "catalogs" in the JSON / duckduck.json):
-    #   from duckduck.pipeline import run_pipeline
-    #   from duckduck.pipeline.catalogs import GlueCatalog
+    # A catalog built in code (instead of "catalogs" in the JSON / blendhouse.json):
+    #   from blendhouse.pipeline import run_pipeline
+    #   from blendhouse.pipeline.catalogs import GlueCatalog
     #   lake = GlueCatalog("lake", region="us-east-1", warehouse="s3://my-lake/warehouse/")
     #   run_pipeline(silver.spec("assets"), catalogs={"lake": lake}, config_path=pipelines.config)
 

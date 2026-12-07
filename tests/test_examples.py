@@ -12,19 +12,19 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.connectors.registry import SERVICE_REGISTRY  # noqa: E402
-from duckduck.semantic import SemanticConfig, generate_catalog, jev_check  # noqa: E402
-from duckduck.semantic.generation import GenEntity, GenField, GenSource, GenVocabulary  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.connectors.registry import SERVICE_REGISTRY  # noqa: E402
+from blendhouse.semantic import SemanticConfig, generate_catalog, jev_check  # noqa: E402
+from blendhouse.semantic.generation import GenEntity, GenField, GenSource, GenVocabulary  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(REPO, "examples")
 CONFIGS = {
-    "reference": os.path.join(REPO, "duckduck.example.json"),
-    "local": os.path.join(EX, "local", "duckduck.local.json"),
-    "semantic-local": os.path.join(EX, "semantic", "duckduck.local.json"),
-    "semantic-online": os.path.join(EX, "semantic", "duckduck.online.json"),
-    "aws": os.path.join(EX, "aws", "duckduck.aws.json"),
+    "reference": os.path.join(REPO, "blendhouse.example.json"),
+    "local": os.path.join(EX, "local", "blendhouse.local.json"),
+    "semantic-local": os.path.join(EX, "semantic", "blendhouse.local.json"),
+    "semantic-online": os.path.join(EX, "semantic", "blendhouse.online.json"),
+    "aws": os.path.join(EX, "aws", "blendhouse.aws.json"),
 }
 
 
@@ -65,7 +65,7 @@ def test_offline_semantic_config_explains_the_missing_llm():
         generate_catalog(config_path=CONFIGS["semantic-local"], write=False)
     message = str(info.value)
     assert CONFIGS["semantic-local"] in message and '"ai_providers": {"claude": {"provider": "anthropic", "model": "claude-opus-5"}}' in message
-    assert "duckduck.online.json" in message
+    assert "blendhouse.online.json" in message
 
 
 # ---------------------------------------------------------------------------
@@ -132,7 +132,7 @@ def test_online_jev_check_without_a_key_says_how_to_set_it(monkeypatch):
 
 @pytest.mark.parametrize("script", [os.path.join(EX, "semantic", "demo.py"), os.path.join(EX, "local", "run.py")])
 def test_example_scripts_run(script, monkeypatch, tmp_path):
-    from duckduck.common.logs import set_verbose
+    from blendhouse.common.logs import set_verbose
 
     monkeypatch.chdir(tmp_path)  # from anywhere
     out = io.StringIO()
@@ -160,7 +160,7 @@ def test_offline_readme_snippets_run_verbatim(snippet, monkeypatch):
 
 
 def test_reference_saved_tables_are_valid_and_over_registered_tables():
-    from duckduck.views import clean_definition
+    from blendhouse.views import clean_definition
 
     config = json.load(open(CONFIGS["reference"]))
     registered = {
@@ -191,9 +191,9 @@ def test_every_example_notebook_opens_in_jupyter():
 
 def test_the_aws_example_says_where_each_table_goes_in_s3_and_glue():
     """No AWS call: the config validates, and the domain's tables resolve to the lake's buckets and Glue."""
-    from duckduck.pipeline import Pipelines
-    from duckduck.pipeline.settings import lake_settings, with_settings
-    from duckduck.semantic.admin import validate_config
+    from blendhouse.pipeline import Pipelines
+    from blendhouse.pipeline.settings import lake_settings, with_settings
+    from blendhouse.semantic.admin import validate_config
 
     config = CONFIGS["aws"]
     problems = validate_config(json.load(open(config)))
@@ -206,6 +206,6 @@ def test_the_aws_example_says_where_each_table_goes_in_s3_and_glue():
     assert (target.path, target.table, target.catalog) == ("s3://meu-lake-raw/servicenow/incident",
                                                            "servicenow.incident", "glue")
     assert incident.name == "raw_servicenow_incident" and incident.load.columns == ["sys_updated_on"]
-    assert incident.state == "s3://meu-lake-raw/_duckduck/state" and incident.aws == lake["aws"]
+    assert incident.state == "s3://meu-lake-raw/_blendhouse/state" and incident.aws == lake["aws"]
     change = with_settings(raw.spec("change_request"), lake)
     assert change.targets[0].format == "delta" and change.targets[0].mode == "overwrite"

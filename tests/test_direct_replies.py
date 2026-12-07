@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
-from duckduck.semantic.shapes import AnswerShapes  # noqa: E402
+from blendhouse.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
+from blendhouse.semantic.shapes import AnswerShapes  # noqa: E402
 
 from test_answer_shapes import CATALOG, Jev, _duck  # noqa: E402
 
@@ -68,7 +68,7 @@ def test_a_greeting_gets_a_reply_and_examples_thanks_just_a_reply():
 
 
 def search_threshold():
-    from duckduck.semantic.intent import Thresholds
+    from blendhouse.semantic.intent import Thresholds
 
     return Thresholds().out_of_scope
 
@@ -123,7 +123,7 @@ def test_the_web_app(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     search = _search()
     client = TestClient(create_app(lambda: search, store=None))

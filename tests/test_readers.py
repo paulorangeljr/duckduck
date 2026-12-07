@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
-from duckduck.semantic.llm_extraction import (LLMExtractionWithReading, LLMExtractor,  # noqa: E402
+from blendhouse.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
+from blendhouse.semantic.llm_extraction import (LLMExtractionWithReading, LLMExtractor,  # noqa: E402
                                               LLMReading)
 
 from test_answer_shapes import CATALOG, Jev, _duck  # noqa: E402
@@ -21,7 +21,7 @@ class Reader:
         self.readings, self.calls, self.systems = readings, [], []
 
     def generate(self, system, prompt, output_model):
-        from duckduck.semantic.metering import record_llm
+        from blendhouse.semantic.metering import record_llm
 
         record_llm(100, 20, 0.01)  # what a real client does (llm._log_call)
         question = prompt.rsplit("Question: ", 1)[1]
@@ -146,7 +146,7 @@ def test_the_web_app(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     search, llm = _search(DEPARTMENTS)
     client = TestClient(create_app(lambda: search, store=None))
@@ -187,11 +187,11 @@ class Decider(Reader):
         self.choices, self.judgments = choices or {}, []
 
     def generate(self, system, prompt, output_model):
-        from duckduck.semantic.llm_decisions import _Answer, _Answers, _Scored, _Scores, _YesNo
+        from blendhouse.semantic.llm_decisions import _Answer, _Answers, _Scored, _Scores, _YesNo
 
         if output_model in (LLMExtractionWithReading,) or "Question: " in prompt:
             return super().generate(system, prompt, output_model)
-        from duckduck.semantic.metering import record_llm
+        from blendhouse.semantic.metering import record_llm
 
         record_llm(200, 30, 0.01)
         body = json.loads(prompt)
@@ -254,8 +254,8 @@ def test_usage_counts_jev_cost_and_is_per_search(monkeypatch):
 def test_real_llm_clients_count_themselves():
     import time
 
-    from duckduck.semantic.llm import _log_call
-    from duckduck.semantic.metering import metered
+    from blendhouse.semantic.llm import _log_call
+    from blendhouse.semantic.metering import metered
 
     with metered() as usage:
         _log_call("m", LLMReading, time.perf_counter() - 0.2, "prompt", 1200, 80)

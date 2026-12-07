@@ -10,11 +10,11 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from duckduck.semantic import (Catalog, SemanticSearch, feedback_export, feedback_report, feedback_suggest,  # noqa: E402
+from blendhouse.semantic import (Catalog, SemanticSearch, feedback_export, feedback_report, feedback_suggest,  # noqa: E402
                                feedback_to_eval, serve)
-from duckduck.semantic.__main__ import main  # noqa: E402
-from duckduck.semantic.feedback import FeedbackStore  # noqa: E402
-from duckduck.semantic.server import create_app  # noqa: E402
+from blendhouse.semantic.__main__ import main  # noqa: E402
+from blendhouse.semantic.feedback import FeedbackStore  # noqa: E402
+from blendhouse.semantic.server import create_app  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck  # noqa: E402
 
@@ -56,7 +56,7 @@ def _client(project, token=None):
 
 def test_page_and_meta(project):
     client, _ = _client(project)
-    assert "<title>Duckduck Ask</title>" in client.get("/").text
+    assert "<title>Blendhouse Ask</title>" in client.get("/").text
     meta = client.get("/api/meta").json()
     assert meta["verdicts"] == ["answered", "partial", "not_answered"] and "wrong_tables" in meta["categories"]
     assert set(meta["sources"]) == {"alerts", "owners"} and meta["values"]["alerts.severity"] == ["critical", "high", "low"]
@@ -126,8 +126,8 @@ def test_a_token_guards_the_api(project):
     client, _ = _client(project, token="s3cret")
     assert client.get("/").status_code == 200  # the page itself, so it can ask for the token
     assert client.get("/api/meta").status_code == 401
-    assert client.get("/api/meta", headers={"X-Duckduck-Token": "wrong"}).status_code == 401
-    assert client.get("/api/meta", headers={"X-Duckduck-Token": "s3cret"}).status_code == 200
+    assert client.get("/api/meta", headers={"X-Blendhouse-Token": "wrong"}).status_code == 401
+    assert client.get("/api/meta", headers={"X-Blendhouse-Token": "s3cret"}).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -143,7 +143,7 @@ def config(project):
         " 'severity': ['low', 'critical']})\n"
         "    owners = pd.DataFrame({'ip': ['10.0.0.1'], 'owner': ['ana'], 'department': ['eng']})\n"
         "    return {'alerts': lambda limit=None: alerts, 'owners': lambda limit=None: owners}\n")
-    path = project / "duckduck.json"
+    path = project / "blendhouse.json"
     path.write_text(json.dumps({
         "services": {"t": {"connector": "python", "module": "tables.py", "table_prefix": ""}},
         "semantic": {"catalog_path": "catalog.json", "feedback": {"enabled": True, "min_support": 1}},
@@ -157,7 +157,7 @@ def test_serve_builds_the_app_and_records(config, project):
     client.post("/api/feedback", json={"search_id": sid, "verdict": "not_answered",
                                        "expected": {"synonym": {"field": "alerts.severity", "value": "critical",
                                                                 "word": "urgent"}}})
-    client.app.state.duckduck["search"].feedback_store.close()
+    client.app.state.blendhouse["search"].feedback_store.close()
 
 
 def test_feedback_commands_cli_and_python_print_the_same(config, project, capsys):
@@ -188,7 +188,7 @@ def test_feedback_to_eval_writes_the_set_and_scores_it(config, project):
     client = TestClient(serve(config_path=config, run=False))
     sid = client.post("/api/ask", json={"question": "How many alerts per rule?"}).json()["result"]["search_id"]
     client.post("/api/feedback", json={"search_id": sid, "verdict": "answered"})
-    client.app.state.duckduck["search"].feedback_store.close()
+    client.app.state.blendhouse["search"].feedback_store.close()
     evaluation = feedback_to_eval(config_path=config)
     written = json.loads((project / "feedback_evaluation.json").read_text())
     assert written[0]["expected_answer_shape"] == "count_by" and evaluation.report.metrics["answer_shape_accuracy"] == 1.0
@@ -218,7 +218,7 @@ def _rate_some(config):
 
 def test_the_brief_lists_what_still_fails(config, project):
     client = _rate_some(config)
-    client.app.state.duckduck["search"].feedback_store.close()
+    client.app.state.blendhouse["search"].feedback_store.close()
     brief = feedback_export(config_path=config)
     md = brief.markdown
     assert brief.counts == {"gaps": 2, "shown": 2} and brief.path.endswith("feedback_export.md")
@@ -233,7 +233,7 @@ def test_the_brief_lists_what_still_fails(config, project):
 
 def test_the_brief_can_be_redacted_limited_and_dated(config, project, capsys):
     client = _rate_some(config)
-    client.app.state.duckduck["search"].feedback_store.close()
+    client.app.state.blendhouse["search"].feedback_store.close()
     redacted = feedback_export(config_path=config, redact=True, write=False).markdown
     assert "“which alerts are <term>”" in redacted and "Which alerts are urgent" not in redacted
     assert "```sql" not in redacted and "Reproduce:" not in redacted and "look them up by their search ids" in redacted
@@ -251,13 +251,13 @@ def test_the_brief_downloads_from_the_web_app(config):
     assert response.headers["content-type"].startswith("text/markdown")
     assert "questions that still fail" in response.text and "“Which alerts are urgent?”" in response.text
     assert "Which alerts are urgent?" not in client.get("/api/export.md?redact=1").text
-    client.app.state.duckduck["search"].feedback_store.close()
+    client.app.state.blendhouse["search"].feedback_store.close()
 
 
 def test_the_access_log_leaves_out_the_page_s_own_polling():
     import logging
 
-    from duckduck.semantic.server import QuietPolling
+    from blendhouse.semantic.server import QuietPolling
 
     def record(method, path, status):  # uvicorn.access: (client, method, path, http version, status)
         return logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',

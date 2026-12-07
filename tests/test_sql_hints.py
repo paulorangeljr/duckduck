@@ -1,10 +1,10 @@
 """SQL that runs but probably isn't what was meant: `SELECT host os` is `host AS os` (sqlhints.py)."""
 import pandas as pd
 
-from duckduck import DuckAPI
-from duckduck.notebook import kernel as nbkernel
-from duckduck.notebook import sqlcells
-from duckduck.sqlhints import missing_commas
+from blendhouse import DuckAPI
+from blendhouse.notebook import kernel as nbkernel
+from blendhouse.notebook import sqlcells
+from blendhouse.sqlhints import missing_commas
 
 
 def _texts(sql):
@@ -28,7 +28,7 @@ def test_a_rename_written_with_as_or_an_expression_is_left_alone():
 
 
 def test_the_sql_console_says_it_next_to_the_result():
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck = DuckAPI()
     duck.register_api_function("hosts", lambda limit=None: pd.DataFrame({"host": ["a"], "os": ["l"]}))
@@ -44,10 +44,10 @@ def test_a_notebook_sql_cell_shows_it_as_a_warning_icon_beside_the_info_icon():
     result = nbkernel.run_local(duck, ns, "%%sql pairs", "SELECT host os FROM hosts")
     assert [h["text"] for h in result["hints"]] == ["host os"]
     shown = sqlcells.render(result)
-    note = shown["text/html"].split('class="duckduck-note">')[1].split("</div>")[0]
-    assert 'class="duckduck-info"' in note and 'class="duckduck-hint"' in note  # ⓘ then ⚠, on the size line
-    assert note.index("duckduck-info") < note.index("duckduck-hint") and ">⚠</span>" in note
+    note = shown["text/html"].split('class="blendhouse-note">')[1].split("</div>")[0]
+    assert 'class="blendhouse-info"' in note and 'class="blendhouse-hint"' in note  # ⓘ then ⚠, on the size line
+    assert note.index("blendhouse-info") < note.index("blendhouse-hint") and ">⚠</span>" in note
     assert 'title="“host os” reads as host AS os' in note  # the message on hover, not a line of its own
     assert "! “host os” reads as host AS os" in shown["text/plain"]
     clean = nbkernel.run_local(duck, ns, "%%sql pairs", "SELECT host, os FROM hosts")
-    assert clean["hints"] == [] and 'class="duckduck-hint"' not in sqlcells.render(clean)["text/html"]
+    assert clean["hints"] == [] and 'class="blendhouse-hint"' not in sqlcells.render(clean)["text/html"]

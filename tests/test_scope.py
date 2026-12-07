@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
-from duckduck.semantic import scope  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic import scope  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck, _jev_search  # noqa: E402
 
@@ -25,10 +25,10 @@ def _search(**kw):
 def test_only_the_chosen_tables_are_used_joins_included():
     import os
 
-    from duckduck.semantic import connect
+    from blendhouse.semantic import connect
 
     config = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "examples", "semantic", "duckduck.local.json")
+                          "examples", "semantic", "blendhouse.local.json")
     search = SemanticSearch.from_config(connect(config), config)
     question = "Which machines communicated with 203.0.113.9?"
     free = search.search(question)
@@ -95,10 +95,10 @@ def test_preview_groups_every_table_by_system_and_marks_the_relevant_ones():
 def test_preview_suggests_the_joins_the_answer_needs():
     import os
 
-    from duckduck.semantic import connect
+    from blendhouse.semantic import connect
 
     config = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "examples", "semantic", "duckduck.local.json")
+                          "examples", "semantic", "blendhouse.local.json")
     search = SemanticSearch.from_config(connect(config), config)
     preview = search.preview("Which machines communicated with 203.0.113.9?")  # hostnames live in asset_inventory
     assert preview["joins"] == [{"left": "firewall_logs.src_ip", "right": "asset_inventory.ip_address",
@@ -111,7 +111,7 @@ def test_preview_suggests_the_joins_the_answer_needs():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     client = TestClient(create_app(lambda: search, store=None))
     body = {"question": "Which machines communicated with 203.0.113.9?"}
@@ -123,7 +123,7 @@ def test_preview_suggests_the_joins_the_answer_needs():
 
 
 def test_preview_is_one_batch_records_nothing_and_is_cached(monkeypatch):
-    from duckduck.semantic.feedback import FeedbackStore
+    from blendhouse.semantic.feedback import FeedbackStore
 
     search, jev = _jev_search(monkeypatch)
     search.feedback_store = store = FeedbackStore()
@@ -149,7 +149,7 @@ def test_the_api(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     search = _search()
     client = TestClient(create_app(lambda: search, store=None))

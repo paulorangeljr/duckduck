@@ -1,4 +1,4 @@
-"""Declarative pipelines (duckduck.pipeline): the file, the SQL sources, views and the key's way, runs, the sip."""
+"""Declarative pipelines (blendhouse.pipeline): the file, the SQL sources, views and the key's way, runs, the sip."""
 
 import datetime as dt
 import hashlib
@@ -9,13 +9,13 @@ import duckdb
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.pipeline import PipelineError, load_spec, notebook, plan_pipeline, read_sip, run_pipeline
-from duckduck.pipeline.__main__ import main
-from duckduck.pipeline.analysis import build_plan
-from duckduck.pipeline.sources import inline_statements, notebook_statements, split_sql
-from duckduck.pipeline.spec import run_parameters, substitute
-from duckduck.spark import spark_query
+from blendhouse import DuckAPI
+from blendhouse.pipeline import PipelineError, load_spec, notebook, plan_pipeline, read_sip, run_pipeline
+from blendhouse.pipeline.__main__ import main
+from blendhouse.pipeline.analysis import build_plan
+from blendhouse.pipeline.sources import inline_statements, notebook_statements, split_sql
+from blendhouse.pipeline.spec import run_parameters, substitute
+from blendhouse.spark import spark_query
 
 NOW = dt.datetime(2026, 10, 1, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -138,10 +138,10 @@ def test_statements_split_outside_strings_and_comments():
 def test_a_notebook_gives_its_sql_cells_only(tmp_path):
     nb = {"cells": [
         {"cell_type": "markdown", "source": ["%%sql\nCREATE VIEW nope AS SELECT 1"]},
-        {"cell_type": "code", "source": ["from duckduck.pipeline import notebook\n", "nb = notebook('p.json')"]},
+        {"cell_type": "code", "source": ["from blendhouse.pipeline import notebook\n", "nb = notebook('p.json')"]},
         {"cell_type": "code", "source": ["%%sql\n", "CREATE VIEW a AS SELECT 1 AS id;\n", "SELECT * FROM a"]},
         {"cell_type": "code", "source": "a_df = nb.view('a')"},
-        {"cell_type": "code", "source": ["\n%%duckduck\n", "CREATE VIEW b AS SELECT * FROM a"]},
+        {"cell_type": "code", "source": ["\n%%blendhouse\n", "CREATE VIEW b AS SELECT * FROM a"]},
     ], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}
     path = tmp_path / "gold.ipynb"
     path.write_text(json.dumps(nb))
@@ -350,7 +350,7 @@ def test_a_dry_run_writes_nothing(duck, tmp_path):
 
 
 def test_a_sip_problem_is_an_event_not_a_failure(duck, tmp_path, monkeypatch):
-    from duckduck.pipeline.sip import Sip
+    from blendhouse.pipeline.sip import Sip
 
     def broken(self, view, cols, where):
         raise RuntimeError("the engine said no")
@@ -417,7 +417,7 @@ def test_the_magic_is_registered_in_ipython(duck):
         nb = notebook(duck=duck)
         result = shell.run_cell_magic("sql", "", "CREATE VIEW a AS SELECT 1 AS id; SELECT id + 1 AS x FROM a")
         assert result["x"].iloc[0] == 2
-        assert shell.run_cell_magic("duckduck", "", "SELECT * FROM a")["id"].iloc[0] == 1
+        assert shell.run_cell_magic("blendhouse", "", "SELECT * FROM a")["id"].iloc[0] == 1
         assert nb.views == ["a"]
     finally:
         InteractiveShell.clear_instance()
@@ -432,7 +432,7 @@ def test_cli_plan_and_run_print_the_same_reports(duck, tmp_path, capsys, monkeyp
                                 "target": str(tmp_path / "out")}))
     assert main(["plan", str(path)]) == 0
     assert capsys.readouterr().out.strip() == plan_pipeline(str(path)).report()
-    monkeypatch.setattr("duckduck.pipeline.runner._duck", lambda d, c: duck)
+    monkeypatch.setattr("blendhouse.pipeline.runner._duck", lambda d, c: duck)
     assert main(["run", str(path), "--run-id", "x"]) == 0
     assert "pipeline c · run x · duckdb" in capsys.readouterr().out
     assert main(["plan", str(tmp_path / "missing.json")]) == 2
@@ -456,7 +456,7 @@ def spark():
     from pyspark.sql import SparkSession
 
     try:
-        session = (SparkSession.builder.master("local[1]").appName("duckduck-pipeline-tests")
+        session = (SparkSession.builder.master("local[1]").appName("blendhouse-pipeline-tests")
                    .config("spark.ui.enabled", "false").config("spark.ui.showConsoleProgress", "false")
                    .config("spark.sql.shuffle.partitions", "2").getOrCreate())
     except Exception as exc:  # no Java, …
@@ -503,7 +503,7 @@ def test_the_example_runs_bronze_silver_gold_as_independent_jobs(tmp_path, capsy
                                                  "gold_risk"]
     assert way["event"].iloc[-1] == "grouped"
     example = tmp_path / "examples" / "pipeline"
-    plan = plan_pipeline(str(example / "gold_risk.json"), config_path=str(example / "duckduck.pipeline.json"))
+    plan = plan_pipeline(str(example / "gold_risk.json"), config_path=str(example / "blendhouse.pipeline.json"))
     assert plan.needed == ["exposed", "gold_risk"] and len(plan.queries) == 2  # one exploration, one job
     runpy.run_path(str(tmp_path / "examples" / "pipeline" / "python_api.py"), run_name="__main__")
     assert "dry run (nothing written)" in capsys.readouterr().out
@@ -608,7 +608,7 @@ def feed_of(duck, tmp_path):
 
 
 def test_an_incremental_job_reads_only_what_changed_since_its_last_run(duck, tmp_path):
-    from duckduck.pipeline.state import read_state
+    from blendhouse.pipeline.state import read_state
 
     load, seen = feed_of(duck, tmp_path)
     silver = {"pipeline": "silver", "primary_key": "id", "state": str(tmp_path / "state"),
@@ -650,7 +650,7 @@ def test_incremental_options(duck, tmp_path):
            "SELECT id FROM f")
     plan = plan_pipeline({**base, "pipeline": "t", "sql": sql, "load": {"columns": ["loaded"], "initial": "2026-10-02"}})
     assert plan.load["step"] == "f" and plan.views["f"].sql.endswith('WHERE "x"."loaded" > \'2026-10-02\'')
-    with pytest.raises(PipelineError, match="set \"state\" in duckduck.json's \"lake\""):
+    with pytest.raises(PipelineError, match="set \"state\" in blendhouse.json's \"lake\""):
         plan_pipeline({"pipeline": "x", "sql": "SELECT 1", "load": {"columns": ["t"]}}, config_path="/nowhere.json")
     # no columns: the _loaded_at the layer below stamped on every row
     assert load_spec({"pipeline": "x", "sql": "SELECT 1", "load": "incremental", "state": "/s"}).load.columns == \
@@ -666,7 +666,7 @@ def test_incremental_options(duck, tmp_path):
 
 
 def lake_config(tmp_path, **lake):
-    config = tmp_path / "duckduck.json"
+    config = tmp_path / "blendhouse.json"
     config.write_text(json.dumps({"services": {}, "lake": {
         "layers": {"raw": "lake/raw-layer", "silver": "lake/silver-layer"}, "state": "lake/_state",
         "sip_store": "lake/_sip", **lake}}))
@@ -698,7 +698,7 @@ def test_a_layer_target_is_registered_in_the_lake_catalog(duck, tmp_path, monkey
     import boto3
     from moto import mock_aws
 
-    from duckduck.pipeline.catalogs import GlueCatalog
+    from blendhouse.pipeline.catalogs import GlueCatalog
 
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "t")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "t")
@@ -749,12 +749,12 @@ def test_a_numeric_watermark_stays_a_number(duck, tmp_path):
 
 
 def _domain_setup(tmp_path):
-    from duckduck.pipeline import Pipelines
+    from blendhouse.pipeline import Pipelines
 
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "hosts.csv").write_text("hostname,risk\nweb-1,70\ndb-1,40\n")
     (tmp_path / "data" / "people.csv").write_text("user,team\nana,sec\nbo,ops\n")
-    config = tmp_path / "duckduck.json"
+    config = tmp_path / "blendhouse.json"
     config.write_text(json.dumps({
         "services": {"files": {"connector": "files", "path": "data", "table_prefix": ""}},
         "lake": {"layers": {"raw": "lake/raw", "silver": "lake/silver"}, "state": "lake/_state"}}))
@@ -813,10 +813,10 @@ def test_domain_files_say_what_is_wrong(tmp_path):
 
 
 def test_the_cli_runs_a_domain_or_one_of_its_tables(tmp_path, capsys):
-    from duckduck.pipeline.__main__ import main
+    from blendhouse.pipeline.__main__ import main
 
     _, file = _domain_setup(tmp_path)
-    config = str(tmp_path / "duckduck.json")
+    config = str(tmp_path / "blendhouse.json")
     assert main(["run", str(file), "--config", config, "--table", "people"]) == 0
     out = capsys.readouterr().out
     assert "pipeline raw_corp_people" in out and "raw_corp_hosts" not in out
@@ -856,7 +856,7 @@ def test_silver_never_declares_loaded_at_even_listing_its_columns(duck, tmp_path
     raw = tmp_path / "raw"
     run_pipeline({"pipeline": "r", "sql": "SELECT 1 AS id, 'a' AS name UNION ALL SELECT 2, 'b'",
                   "target": {"path": str(raw), "mode": "append"}}, duck=duck)
-    from duckduck.connectors.local.files import LocalFiles
+    from blendhouse.connectors.local.files import LocalFiles
 
     duck.register_api_function("raw_tbl", LocalFiles(str(tmp_path)).table_functions()["raw"])
     for sql in ("SELECT id, name FROM raw_tbl", "SELECT * EXCLUDE (_loaded_at, _run_id) FROM raw_tbl"):
@@ -940,7 +940,7 @@ def test_a_pipeline_reads_with_its_own_page_size_and_puts_it_back(tmp_path):
 
 
 def test_a_pipeline_reads_with_its_own_max_parallel_and_puts_it_back(tmp_path):
-    from duckduck.common.sparkplan import spark_plan
+    from blendhouse.common.sparkplan import spark_plan
 
     class Source:
         seen = []
@@ -959,7 +959,7 @@ def test_a_pipeline_reads_with_its_own_max_parallel_and_puts_it_back(tmp_path):
             "max_parallel": {"servicenow": 10}}
     run_pipeline(spec, duck=duck)
     assert Source.seen == [10] and not hasattr(sn, "max_parallel")  # this run only
-    sn.max_parallel = 6  # the service's own (duckduck.json) comes back after the run
+    sn.max_parallel = 6  # the service's own (blendhouse.json) comes back after the run
     run_pipeline({**spec, "max_parallel": 2}, duck=duck)
     assert Source.seen[-1] == 2 and sn.max_parallel == 6
     with pytest.raises(PipelineError, match="max_parallel: no connector jira .*there are: servicenow"):

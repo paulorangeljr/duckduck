@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 PAGES = [[{"id": p * 100 + i, "host": f"h{p}-{i}", "severity": "critical" if i % 10 == 0 else "low",
            "noise": "x" * 50} for i in range(100)] for p in range(5)]
@@ -44,7 +44,7 @@ def test_a_filter_the_source_cant_take_is_applied_per_page():
 
 def test_only_the_columns_the_query_uses_are_kept(caplog):
     duck, _ = _duck()
-    caplog.set_level("INFO", logger="duckduck")
+    caplog.set_level("INFO", logger="blendhouse")
     out = duck.sql("SELECT host FROM assets WHERE severity = 'critical' ORDER BY id").df()
     assert list(out.columns) == ["host"] and len(out) == 50
     kept = next(r.message for r in caplog.records if "kept" in r.message)
@@ -91,7 +91,7 @@ def test_off_fetches_it_whole():
 
 
 def test_the_sql_tab_reads_page_by_page_too():
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, assets = _duck()
     out = SQLConsole(duck).run("SELECT count(*) AS n FROM assets WHERE severity = 'critical'")

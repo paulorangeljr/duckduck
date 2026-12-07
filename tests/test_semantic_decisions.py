@@ -2,13 +2,13 @@ import time
 
 import pytest
 
-from duckduck.semantic import (
+from blendhouse.semantic import (
     DecisionEngineError,
     DecisionState,
     JEVAdapter,
     LexicalDecisionEngine,
 )
-from duckduck.semantic.decisions import normalize_probabilities
+from blendhouse.semantic.decisions import normalize_probabilities
 
 
 def test_normalize_probabilities_rescales_and_matches_case_insensitively():

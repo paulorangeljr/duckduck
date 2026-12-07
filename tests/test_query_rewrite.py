@@ -9,7 +9,7 @@ answer and that a name which only *looks* like a function was left alone (no was
 
 import pandas as pd
 
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 USERS = [{"id": 1, "name": "alice", "dept": "eng"}, {"id": 2, "name": "bob", "dept": "sales"}]
 EVENTS = [{"user_id": 1, "action": "login"}, {"user_id": 2, "action": "logout"}]

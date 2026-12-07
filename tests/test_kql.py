@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.kql import (DEFAULT_EXTENSION, EXTENSION_ENV, KqlError, KqlTranslator, KqlUnavailable, _masked,
+from blendhouse import DuckAPI
+from blendhouse.kql import (DEFAULT_EXTENSION, EXTENSION_ENV, KqlError, KqlTranslator, KqlUnavailable, _masked,
                           resolve_time)
 
 NOW = datetime(2026, 9, 30, 12, 0, tzinfo=timezone.utc)
@@ -31,7 +31,7 @@ class DataExplorer:
         return pd.DataFrame({"ran": [kql]})
 
 
-DataExplorer.table.__module__ = DataExplorer.query.__module__ = "duckduck.connectors.databases.adx"
+DataExplorer.table.__module__ = DataExplorer.query.__module__ = "blendhouse.connectors.databases.adx"
 
 
 class ServiceNow:
@@ -149,17 +149,17 @@ def test_the_console_and_the_api_take_kql(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "sn_fake.py").write_text(
         "import pandas as pd\n"
         "def table(table_name: str, limit=None):\n"
         "    return pd.DataFrame({'t': [table_name], 'n': [1]})\n"
         "TABLES = {'table': table}\n")
-    (tmp_path / "duckduck.json").write_text(json.dumps({
+    (tmp_path / "blendhouse.json").write_text(json.dumps({
         "services": {"sn": {"connector": "python", "module": "sn_fake.py"}},
         "kql": {"extension": "missing/kql.duckdb_extension"}}))
-    app = serve(config_path=str(tmp_path / "duckduck.json"), run=False)
+    app = serve(config_path=str(tmp_path / "blendhouse.json"), run=False)
     client = TestClient(app)
     status = client.get("/api/sql/kql").json()
     assert status["available"] is False and str(tmp_path / "missing") in status["reason"] and status["native"] == []
@@ -170,7 +170,7 @@ def test_the_console_and_the_api_take_kql(tmp_path):
 
 
 def test_the_page():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'data-lang="kql"' in PAGE and "function inLang(" in PAGE and "/api/sql/kql" in PAGE
     assert "language: LANG" in PAGE and "Translated to SQL" in PAGE and "/api/sql/translate" in PAGE

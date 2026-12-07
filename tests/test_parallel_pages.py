@@ -5,9 +5,9 @@ import time
 
 import pandas as pd
 
-from duckduck import DuckAPI
-from duckduck.common import progress, slicing
-from duckduck.common.sparkplan import spark_plan
+from blendhouse import DuckAPI
+from blendhouse.common import progress, slicing
+from blendhouse.common.sparkplan import spark_plan
 
 
 class Paged:
@@ -137,7 +137,7 @@ def _parallel(api):
 
 def test_the_service_s_max_parallel_wins_over_the_declared_one():
     api = Paged(rows=20)
-    api.max_parallel = 6  # what auto_register sets from the service's "max_parallel" in duckduck.json
+    api.max_parallel = 6  # what auto_register sets from the service's "max_parallel" in blendhouse.json
     duck = DuckAPI(stream_pages=False)
     duck.register_api_function("items", api.items)
     duck.sql("SELECT * FROM items").fetchall()
@@ -150,7 +150,7 @@ def test_the_service_s_max_parallel_wins_over_the_declared_one():
 def test_auto_register_takes_max_parallel_per_service(tmp_path):
     import pytest
 
-    from duckduck.connectors.api import servicenow
+    from blendhouse.connectors.api import servicenow
 
     duck = DuckAPI()
     instances = duck.auto_register({"sn": {"connector": "servicenow", "instance": "x", "max_parallel": 8,

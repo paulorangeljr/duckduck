@@ -8,11 +8,11 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
-from duckduck.semantic.extraction import RuleBasedExtractor  # noqa: E402
-from duckduck.semantic.plan import LogicalQueryPlan  # noqa: E402
-from duckduck.semantic.shapes import AnswerShapes  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
+from blendhouse.semantic.extraction import RuleBasedExtractor  # noqa: E402
+from blendhouse.semantic.plan import LogicalQueryPlan  # noqa: E402
+from blendhouse.semantic.shapes import AnswerShapes  # noqa: E402
 
 ALERTS = pd.DataFrame({
     "ip": ["10.0.0.1", "10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.3", "10.0.0.3"],
@@ -280,7 +280,7 @@ def test_the_web_app_sends_the_chosen_field():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     search = _search()
     client = TestClient(create_app(lambda: search, store=None))

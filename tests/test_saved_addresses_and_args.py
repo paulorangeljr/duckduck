@@ -6,9 +6,9 @@ import json
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common.kinds import catalog
-from duckduck.views import function_key, suggested_name
+from blendhouse import DuckAPI
+from blendhouse.common.kinds import catalog
+from blendhouse.views import function_key, suggested_name
 
 
 class Lake:
@@ -63,7 +63,7 @@ def test_names_by_address_are_checked():
 
 def test_the_sql_tab_lists_a_saved_table_by_its_name():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, _ = _duck()
     duck.register_view("s3_data.accountable_cyber.sharepoint_lists",
@@ -112,11 +112,11 @@ def test_the_web_app_saves_by_address_and_renames(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "lake.py").write_text(
         "import pandas as pd\n"
-        "from duckduck.common.kinds import catalog\n"
+        "from blendhouse.common.kinds import catalog\n"
         "class Lake:\n"
         "    @catalog(lists='table')\n"
         "    def tables(self, limit=None):\n"
@@ -125,7 +125,7 @@ def test_the_web_app_saves_by_address_and_renames(tmp_path):
         "        return pd.DataFrame({'t': [database + '.' + table_name]})\n"
         "lake = Lake()\n"
         "TABLES = {'tables': lake.tables, 'table': lake.table}\n")
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": {"s3": {"connector": "python", "module": "lake.py"}},
                                 "views": {"old_name": {"table": "s3_table", "args": {"database": "sec", "table_name": "proxy"}}}}))
     client = TestClient(serve(config_path=str(path), run=False, allow_config_edit=True))
@@ -141,7 +141,7 @@ def test_the_web_app_saves_by_address_and_renames(tmp_path):
 
 
 def test_the_page():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="fninfo"' in PAGE and "data-fninfo=" in PAGE and "function showFunctionInfo(" in PAGE
     assert "arg.${p.name}" in PAGE and "ADDRESS_OK" in PAGE
@@ -154,7 +154,7 @@ def test_every_table_has_what_the_info_button_shows():
     pytest.importorskip("pydantic")
     from typing import Optional
 
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     class Site:
         def list_items(self, site_id: Optional[str] = None, list_id: Optional[str] = None,
@@ -188,7 +188,7 @@ def test_a_required_argument_qualified_by_its_table_or_alias_is_an_argument_not_
     FROM keeps the function's name for columns qualified by it."""
     import pandas as pd
 
-    from duckduck import DuckAPI
+    from blendhouse import DuckAPI
 
     duck, seen = DuckAPI(), []
 

@@ -8,8 +8,8 @@ from urllib.parse import parse_qsl, urlsplit
 import pandas as pd
 import pytest
 
-from duckduck import NVD, DuckAPI, RestCountries
-from duckduck.connectors.api.nvd import MAX_WINDOW
+from blendhouse import NVD, DuckAPI, RestCountries
+from blendhouse.connectors.api.nvd import MAX_WINDOW
 
 
 def _response(payload, status=200):
@@ -175,7 +175,7 @@ def test_keyword_is_nvd_s_own_search_and_bad_severities_are_refused():
 # REST Countries (v5 — the keyless v3.1 was retired)
 # ---------------------------------------------------------------------------
 
-from duckduck.connectors.api.restcountries import RestCountriesError  # noqa: E402
+from blendhouse.connectors.api.restcountries import RestCountriesError  # noqa: E402
 
 
 def _v5(common, official, a2, a3, n3, region, subregion, capital, population, **more):
@@ -321,10 +321,10 @@ def test_auto_register():
 
 
 # ---------------------------------------------------------------------------
-# Live — only with DUCKDUCK_LIVE=1 and network access to both hosts
+# Live — only with BLENDHOUSE_LIVE=1 and network access to both hosts
 # ---------------------------------------------------------------------------
 
-live = pytest.mark.skipif(os.environ.get("DUCKDUCK_LIVE") != "1", reason="set DUCKDUCK_LIVE=1 to call the real APIs")
+live = pytest.mark.skipif(os.environ.get("BLENDHOUSE_LIVE") != "1", reason="set BLENDHOUSE_LIVE=1 to call the real APIs")
 
 
 @live

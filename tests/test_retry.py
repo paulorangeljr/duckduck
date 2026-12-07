@@ -6,11 +6,11 @@ import pandas as pd
 import pytest
 import requests
 
-from duckduck import DuckAPI
-from duckduck.common import progress
-from duckduck.pipeline import PipelineError, run_pipeline
-from duckduck.common.retry import RetryPolicy, policy_problem, send
-from duckduck.connectors.api.servicenow import ServiceNow
+from blendhouse import DuckAPI
+from blendhouse.common import progress
+from blendhouse.pipeline import PipelineError, run_pipeline
+from blendhouse.common.retry import RetryPolicy, policy_problem, send
+from blendhouse.connectors.api.servicenow import ServiceNow
 
 
 class _Response:
@@ -52,7 +52,7 @@ def _sn(failures, **retry):
 
 def test_a_timeout_and_a_503_are_tried_again_then_the_rows_come(caplog):
     sn = _sn([requests.ReadTimeout("read timed out"), 503])
-    with caplog.at_level(logging.WARNING, logger="duckduck"):
+    with caplog.at_level(logging.WARNING, logger="blendhouse"):
         assert sn.table("incident")["number"].tolist() == ["INC1"]
     assert sn.session.calls == 3
     lines = [r.getMessage() for r in caplog.records]
@@ -124,7 +124,7 @@ def test_auto_register_takes_retry_per_service():
 
 
 def test_validate_config_knows_retry():
-    from duckduck.semantic.admin import validate_config
+    from blendhouse.semantic.admin import validate_config
 
     service = {"connector": "servicenow", "instance": "x", "authentication": {"username": "u", "password": "p"}}
     assert validate_config({"services": {"sn": {**service, "retry": {"retries": 5}}}}) == {"errors": [], "warnings": []}

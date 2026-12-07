@@ -13,11 +13,11 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
-from duckduck import DuckAPI, InsightVM, ServiceNow
-from duckduck.common import slicing
-from duckduck.connectors.local.files import FileTable, LocalFiles
-from duckduck.connectors.registry import SERVICE_REGISTRY
-from duckduck.common.sparkplan import STRATEGIES, SparkSource, plan_of, spark_plan
+from blendhouse import DuckAPI, InsightVM, ServiceNow
+from blendhouse.common import slicing
+from blendhouse.connectors.local.files import FileTable, LocalFiles
+from blendhouse.connectors.registry import SERVICE_REGISTRY
+from blendhouse.common.sparkplan import STRATEGIES, SparkSource, plan_of, spark_plan
 
 
 # -- the contract --------------------------------------------------------------------------------------------------
@@ -38,7 +38,7 @@ def _declared():
 def test_every_table_of_every_connector_declares_how_spark_reads_it():
     missing = [f"{name}.{table}" for name, _, table, fn in _declared() if plan_of(fn) is None]
     assert not missing, (
-        f"these tables don't declare a Spark strategy: {missing} — add @spark_plan(...) from duckduck.common.sparkplan "
+        f"these tables don't declare a Spark strategy: {missing} — add @spark_plan(...) from blendhouse.common.sparkplan "
         f"(CLAUDE.md, 'Spark: choosing the strategy')")
 
 
@@ -99,7 +99,7 @@ def _insightvm(total=25):
 
 
 def test_paged_tables_really_go_through_the_shared_pager():
-    """by='pages' is only true when the table's read goes through duckduck.common.slicing.pages — probed for real."""
+    """by='pages' is only true when the table's read goes through blendhouse.common.slicing.pages — probed for real."""
     r7, _ = _insightvm()
     for name, cls, table, fn in _declared():
         if cls is not InsightVM or plan_of(fn).strategy != "partitioned":
@@ -145,9 +145,9 @@ def test_servicenow_pages_by_offset_with_its_total_header():
 
 
 def test_native_sources_say_where_the_data_is(tmp_path):
-    from duckduck.connectors.lake.blob_storage import BlobStorage
-    from duckduck.connectors.databases.sql import SQLDatabase
-    from duckduck.connectors.lake.glue import GlueTable
+    from blendhouse.connectors.lake.blob_storage import BlobStorage
+    from blendhouse.connectors.databases.sql import SQLDatabase
+    from blendhouse.connectors.lake.glue import GlueTable
 
     glue = GlueTable.__new__(GlueTable)
     glue._table_cache = {"sec.logs": {"StorageDescriptor": {"Location": "s3://lake/sec/logs/"},
@@ -185,7 +185,7 @@ def spark():
     from pyspark.sql import SparkSession
 
     try:
-        session = (SparkSession.builder.master("local[2]").appName("duckduck-tests")
+        session = (SparkSession.builder.master("local[2]").appName("blendhouse-tests")
                    .config("spark.ui.enabled", "false").config("spark.ui.showConsoleProgress", "false")
                    .config("spark.sql.shuffle.partitions", "2").getOrCreate())
     except Exception as exc:  # no Java, …
@@ -208,7 +208,7 @@ def _lake(tmp_path):
 
 
 def test_each_table_read_its_own_way_in_one_query(spark, tmp_path):
-    from duckduck.spark import SparkReader
+    from blendhouse.spark import SparkReader
 
     _lake(tmp_path)
     r7, _ = _insightvm(total=25)
@@ -235,7 +235,7 @@ def test_each_table_read_its_own_way_in_one_query(spark, tmp_path):
 
 
 def test_custom_pieces_saved_tables_and_explain(spark):
-    from duckduck.spark import SparkReader
+    from blendhouse.spark import SparkReader
 
     class Weather:
         @spark_plan("partitioned", by="days", max_parallel=2, why="one request per day, independent")
@@ -261,7 +261,7 @@ def test_custom_pieces_saved_tables_and_explain(spark):
 
 
 def test_a_native_read_that_fails_falls_back_to_the_driver(spark):
-    from duckduck.spark import SparkReader
+    from blendhouse.spark import SparkReader
 
     class Odd:
         @spark_plan("native", source="_src", why="test")
@@ -281,7 +281,7 @@ def test_a_native_read_that_fails_falls_back_to_the_driver(spark):
 
 
 def test_a_driver_read_can_land_page_by_page_in_parquet(spark, tmp_path):
-    from duckduck.spark import SparkReader
+    from blendhouse.spark import SparkReader
 
     def rows(limit=None):
         return [{"n": i, "tag": None if i < 3 else f"t{i}"} for i in range(6)]
@@ -315,7 +315,7 @@ class _Spark35:
 def test_lists_and_structs_reach_spark_3_typed(spark):
     """Spark 3 takes no Arrow table, and a pandas frame without a schema failed on a column of lists
     (CANNOT_INFER_TYPE_FOR_FIELD `IPs`, seen in a Glue session): the schema now comes from Arrow."""
-    from duckduck.spark import SparkReader
+    from blendhouse.spark import SparkReader
 
     duck = DuckAPI()
     duck.register_api_function("assets", lambda limit=None: [
@@ -333,7 +333,7 @@ def test_lists_and_structs_reach_spark_3_typed(spark):
 
 
 def test_the_spark_3_path_falls_back_to_rows_when_arrow_cant(spark, monkeypatch):
-    from duckduck import spark as module
+    from blendhouse import spark as module
 
     duck = DuckAPI()
     duck.register_api_function("assets", lambda limit=None: [{"hostname": "web", "IPs": ["a"]}])

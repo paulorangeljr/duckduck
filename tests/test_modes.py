@@ -7,10 +7,10 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
-from duckduck.semantic.evaluation import compare_readers  # noqa: E402
-from duckduck.semantic.feedback import FeedbackStore  # noqa: E402
-from duckduck.semantic.llm_extraction import LLMExtractor, LLMReading  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic.evaluation import compare_readers  # noqa: E402
+from blendhouse.semantic.feedback import FeedbackStore  # noqa: E402
+from blendhouse.semantic.llm_extraction import LLMExtractor, LLMReading  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck  # noqa: E402
 from test_readers import Decider  # noqa: E402
@@ -96,7 +96,7 @@ def test_the_web_app():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     store = FeedbackStore()
     search, _ = _search(store)

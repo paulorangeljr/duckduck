@@ -3,14 +3,14 @@
 The engineer writes the transformation (and, optionally, check()); reading the silver tables, the gold target, the
 audit columns, the state and the run are the framework's:
 
-    python -m duckduck.pipeline run examples/pipeline/gold_risk_job.py --config examples/pipeline/duckduck.pipeline.json
+    python -m blendhouse.pipeline run examples/pipeline/gold_risk_job.py --config examples/pipeline/blendhouse.pipeline.json
 
 The transformation is a plain function: test it with DataFrames of your own, put a breakpoint in it, or run the job
 without writing anything — ``RiskByDepartment().debug(config_path=…)`` returns the DataFrame a run would write.
 """
 from pyspark.sql import functions as F
 
-from duckduck.pipeline import SparkJob
+from blendhouse.pipeline import SparkJob
 
 
 def exposed_hosts(assets, owners, min_risk):

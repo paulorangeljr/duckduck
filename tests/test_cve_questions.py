@@ -6,9 +6,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import NVD, DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
-from duckduck.semantic.shapes import AnswerShapes  # noqa: E402
+from blendhouse import NVD, DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic.shapes import AnswerShapes  # noqa: E402
 
 from test_public_apis import LOG4SHELL, XSS, FakeNVD  # noqa: E402
 
@@ -77,8 +77,8 @@ def test_a_question_that_filters_on_the_data_is_about_the_data():
 
 
 def test_what_it_is_about_is_asked_of_the_engine_with_the_wording_as_a_fact():
-    from duckduck.semantic.extraction import Extraction, Reading
-    from duckduck.semantic.intent import SemanticIntent
+    from blendhouse.semantic.extraction import Extraction, Reading
+    from blendhouse.semantic.intent import SemanticIntent
 
     search, _ = _search()
     intent = SemanticIntent(question="Show me your catalog",

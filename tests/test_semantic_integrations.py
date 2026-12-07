@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.semantic import (
+from blendhouse import DuckAPI
+from blendhouse.semantic import (
     Catalog,
     CatalogGenerator,
     ClaudeLLM,
@@ -22,7 +22,7 @@ from duckduck.semantic import (
     SemanticSearch,
     TableSpec,
 )
-from duckduck.semantic.generation import (
+from blendhouse.semantic.generation import (
     GenActivity,
     GenEntity,
     GenEnumValue,
@@ -31,7 +31,7 @@ from duckduck.semantic.generation import (
     GenSource,
     GenVocabulary,
 )
-from duckduck.semantic.llm_extraction import LLMEnumValue, LLMExtractionOutput, LLMTimeRange, LLMValue
+from blendhouse.semantic.llm_extraction import LLMEnumValue, LLMExtractionOutput, LLMTimeRange, LLMValue
 from semantic_helpers import CATALOG_PATH, NOW, sample_sources
 
 
@@ -230,7 +230,7 @@ def test_claude_llm_takes_the_key_from_the_environment_or_the_argument(monkeypat
 
 
 def test_llm_authentication_block_without_api_key_says_how_to_map_it(tmp_path):
-    from duckduck.semantic import SemanticConfig
+    from blendhouse.semantic import SemanticConfig
 
     path = _write_config(tmp_path, {"catalog_path": CATALOG_PATH, "default_llm": "main"},
                          llms={"main": {"authentication": {"type": "local", "key": "sk-test"}}})
@@ -428,7 +428,7 @@ def test_default_specs_skip_tables_needing_structural_args():
 def _write_config(tmp_path, semantic, llms=None):  # llms → the file's ai_providers
     (tmp_path / "prompts").mkdir()
     (tmp_path / "prompts" / "extract.md").write_text("PROMPT FROM FILE")
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     data = {"services": {}, "semantic": semantic}
     if llms is not None:
         data["ai_providers"] = llms  # top level, next to services
@@ -480,7 +480,7 @@ def test_from_config_llm_extractor_reads_prompt_file(tmp_path, monkeypatch):
 
 
 def test_config_rejects_typos(tmp_path):
-    from duckduck.semantic import SemanticConfig
+    from blendhouse.semantic import SemanticConfig
 
     path = _write_config(tmp_path, {"decision_engin": {"type": "jev"}})
     with pytest.raises(Exception, match="decision_engin"):
@@ -488,10 +488,10 @@ def test_config_rejects_typos(tmp_path):
 
 
 def test_example_config_semantic_section_is_valid():
-    from duckduck.semantic import SemanticConfig
+    from blendhouse.semantic import SemanticConfig
     from semantic_helpers import REPO
 
-    with open(f"{REPO}/duckduck.example.json") as f:
+    with open(f"{REPO}/blendhouse.example.json") as f:
         cfg = SemanticConfig.from_file_data(json.load(f))
     assert cfg.decision_engine.ai_provider == "jev" and cfg.extractor.type == "llm"
     assert cfg.catalog_generation.tables[0].args == {"database": "security", "table_name": "proxy_logs"}
@@ -505,7 +505,7 @@ from typing import Optional as _Opt  # noqa: E402
 
 import pandas as _pd  # noqa: E402
 
-from duckduck.common.kinds import catalog as _catalog  # noqa: E402
+from blendhouse.common.kinds import catalog as _catalog  # noqa: E402
 
 
 class FakeLake:
@@ -533,7 +533,7 @@ class FakeLake:
 def _discovery_duck(tmp_path):
     import sqlalchemy as sa
 
-    from duckduck.connectors.databases.sql import SQLDatabase
+    from blendhouse.connectors.databases.sql import SQLDatabase
 
     duck = DuckAPI()
     lake = FakeLake()

@@ -11,9 +11,9 @@ import pytest
 pytest.importorskip("pydantic")
 pytest.importorskip("yaml")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, CatalogGenerator, SemanticConfig, SemanticSearch, generate_catalog  # noqa: E402
-from duckduck.semantic.generation import (  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, CatalogGenerator, SemanticConfig, SemanticSearch, generate_catalog  # noqa: E402
+from blendhouse.semantic.generation import (  # noqa: E402
     GenEntity,
     GenField,
     GenRelationship,
@@ -229,13 +229,13 @@ def project(tmp_path, monkeypatch):
     )
 
     def write(**catalog_generation):
-        (tmp_path / "duckduck.json").write_text(json.dumps({
+        (tmp_path / "blendhouse.json").write_text(json.dumps({
             "services": {"src": {"connector": "python", "module": "src.py", "table_prefix": ""}},
             "ai_providers": {"claude": {"provider": "anthropic", "authentication": {"type": "local", "api_key": "k"}}},
             "semantic": {"catalog_path": "catalog.yaml", "default_llm": "claude",
                          "catalog_generation": catalog_generation},
         }))
-        return str(tmp_path / "duckduck.json")
+        return str(tmp_path / "blendhouse.json")
 
     llm = CountingLLM()
     monkeypatch.setattr(SemanticConfig, "build_llm", lambda self, duck, stage=None: llm)
@@ -253,7 +253,7 @@ def test_generation_maintains_catalog_path_itself(project):
 
 
 def test_cli_force(project, capsys):
-    from duckduck.semantic.__main__ import main
+    from blendhouse.semantic.__main__ import main
 
     folder, write, llm = project
     cfg = write()
@@ -339,7 +339,7 @@ def test_yaml_has_a_notes_slot_on_every_source_and_field(tmp_path):
 def test_verbose_progress(caplog):
     import logging
 
-    caplog.set_level(logging.INFO, logger="duckduck")
+    caplog.set_level(logging.INFO, logger="blendhouse")
     _gen(CountingLLM()).generate()
     text = caplog.text
     assert "catalog: 2 tables — drafting 2 (2 new), keeping 0" in text
@@ -352,7 +352,7 @@ def test_verbose_up_to_date(caplog):
     import logging
 
     first = _gen(CountingLLM()).generate()
-    caplog.set_level(logging.INFO, logger="duckduck")
+    caplog.set_level(logging.INFO, logger="blendhouse")
     _gen(CountingLLM()).generate(existing=first.catalog)
     assert "all up to date — nothing to draft" in caplog.text
 
@@ -362,7 +362,7 @@ def test_llm_calls_log_time_and_tokens(caplog):
     from types import SimpleNamespace
     from unittest.mock import MagicMock
 
-    from duckduck.semantic.llm import OpenRouterLLM
+    from blendhouse.semantic.llm import OpenRouterLLM
 
     client = MagicMock()
     message = SimpleNamespace(parsed="OK", refusal=None)
@@ -370,7 +370,7 @@ def test_llm_calls_log_time_and_tokens(caplog):
         choices=[SimpleNamespace(message=message, finish_reason="stop")],
         usage=SimpleNamespace(prompt_tokens=1234, completion_tokens=56),
     )
-    caplog.set_level(logging.INFO, logger="duckduck")
+    caplog.set_level(logging.INFO, logger="blendhouse")
     OpenRouterLLM("vendor/model", client=client).generate("s", "p", GenSource)
     assert "llm vendor/model → GenSource" in caplog.text and "1,234 in / 56 out tokens" in caplog.text
 
@@ -394,7 +394,7 @@ class Lake:
 
 
 def _two_service_duck():
-    from duckduck.common.kinds import catalog
+    from blendhouse.common.kinds import catalog
 
     duck = DuckAPI()
     lake = Lake({("security", "proxy_logs"): [{"ip": "1"}], ("security", "dns_logs"): [{"q": "a"}],
@@ -471,11 +471,11 @@ def test_auto_register_records_each_table_s_service(project):
     folder, write, llm = project
     duck = DuckAPI()
     duck.auto_register(config_path=write())
-    assert {t: s for t, s in duck.service_of.items() if s != "duckduck"} == {"hosts": "src", "alerts": "src"}
+    assert {t: s for t, s in duck.service_of.items() if s != "blendhouse"} == {"hosts": "src", "alerts": "src"}
 
 
 def test_cli_only(project, capsys):
-    from duckduck.semantic.__main__ import main
+    from blendhouse.semantic.__main__ import main
 
     folder, write, llm = project
     assert main(["--config", write(), "generate-catalog", "--only", "src:alerts"]) == 0
@@ -485,7 +485,7 @@ def test_cli_only(project, capsys):
 def test_verbose_level_applies_even_with_your_own_duck(project, caplog):
     import logging
 
-    from duckduck.common.logs import set_verbose
+    from blendhouse.common.logs import set_verbose
 
     folder, write, llm = project
     cfg = write()
@@ -493,7 +493,7 @@ def test_verbose_level_applies_even_with_your_own_duck(project, caplog):
     duck.auto_register(config_path=cfg)
     try:
         generate_catalog(config_path=cfg, duck=duck, verbose="debug")
-        assert logging.getLogger("duckduck").level == logging.DEBUG
+        assert logging.getLogger("blendhouse").level == logging.DEBUG
     finally:
         set_verbose(False)
 
@@ -501,7 +501,7 @@ def test_verbose_level_applies_even_with_your_own_duck(project, caplog):
 def test_debug_shows_what_goes_to_the_llm_and_what_comes_back(caplog):
     import logging
 
-    caplog.set_level(logging.DEBUG, logger="duckduck")
+    caplog.set_level(logging.DEBUG, logger="blendhouse")
     _gen(CountingLLM()).generate()
     assert "sent to the LLM:" in caplog.text and '"sample_rows"' in caplog.text
     assert "draft:" in caplog.text and "vocabulary:" in caplog.text

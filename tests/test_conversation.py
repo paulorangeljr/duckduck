@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import SemanticSearch  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import SemanticSearch  # noqa: E402
 
 from semantic_helpers import CATALOG_PATH, EXAMPLES, NOW, sample_sources  # noqa: E402
 
@@ -159,7 +159,7 @@ def test_an_unreachable_entity_offers_the_ones_that_can_be_answered():
 
     import pandas as pd
 
-    from duckduck.semantic import Catalog
+    from blendhouse.semantic import Catalog
 
     from test_semantic_batching import LOCAL_CATALOG
 
@@ -201,13 +201,13 @@ def test_transcript():
 
 
 def test_cli_interactive(monkeypatch, capsys, tmp_path):
-    from duckduck.semantic import __main__ as cli
+    from blendhouse.semantic import __main__ as cli
 
-    data = json.load(open(f"{EXAMPLES}/duckduck.local.json"))
+    data = json.load(open(f"{EXAMPLES}/blendhouse.local.json"))
     data["semantic"]["thresholds"] = {"source": 0.999}
     data["services"]["samples"]["module"] = f"{EXAMPLES}/sample_sources.py"
     data["semantic"]["catalog_path"] = CATALOG_PATH
-    cfg = tmp_path / "duckduck.json"
+    cfg = tmp_path / "blendhouse.json"
     cfg.write_text(json.dumps(data))
     replies = iter(["1"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(replies))
@@ -270,7 +270,7 @@ def test_texts_can_be_overridden_for_example_in_portuguese():
 
 
 def test_unknown_text_keys_and_placeholders_fail_early():
-    from duckduck.semantic.clarify import ClarificationTexts
+    from blendhouse.semantic.clarify import ClarificationTexts
 
     with pytest.raises(ValueError, match="unknown key"):
         ClarificationTexts({"source.questoin": "x"})
@@ -279,14 +279,14 @@ def test_unknown_text_keys_and_placeholders_fail_early():
 
 
 def test_texts_from_the_config(tmp_path):
-    from duckduck.semantic import SemanticConfig
+    from blendhouse.semantic import SemanticConfig
 
-    data = json.load(open(f"{EXAMPLES}/duckduck.local.json"))
+    data = json.load(open(f"{EXAMPLES}/blendhouse.local.json"))
     data["semantic"]["catalog_path"] = CATALOG_PATH
     data["semantic"]["clarification_texts"] = PT
     data["semantic"]["thresholds"] = {"source": 0.999}
     data["services"]["samples"]["module"] = f"{EXAMPLES}/sample_sources.py"
-    cfg = tmp_path / "duckduck.json"
+    cfg = tmp_path / "blendhouse.json"
     cfg.write_text(json.dumps(data))
     duck = DuckAPI()
     duck.auto_register(config_path=str(cfg))
@@ -300,8 +300,8 @@ def test_texts_from_the_config(tmp_path):
 
 def test_sentence_like_generated_descriptions_become_names_inside_questions():
     """What an LLM-drafted catalog looked like: whole sentences, which don't fit mid-sentence."""
-    from duckduck.semantic import Catalog
-    from duckduck.semantic.clarify import ClarificationTexts
+    from blendhouse.semantic import Catalog
+    from blendhouse.semantic.clarify import ClarificationTexts
 
     catalog = Catalog.model_validate({
         "sources": {

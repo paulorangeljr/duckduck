@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
 
 from test_answer_shapes import ALERTS, CATALOG, OWNERS  # noqa: E402
 
@@ -114,7 +114,7 @@ def test_the_web_app():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     search, calls = _search(pages=True)
     client = TestClient(create_app(lambda: search, store=None))
@@ -152,8 +152,8 @@ def test_a_sample_of_a_big_api_is_one_request():
     from test_flags_and_negation import NOW, SilentLLM
     from test_public_apis import LOG4SHELL, FakeNVD
 
-    from duckduck import NVD
-    from duckduck.semantic import CatalogGenerator
+    from blendhouse import NVD
+    from blendhouse.semantic import CatalogGenerator
 
     items = [{"cve": {**LOG4SHELL["cve"], "id": f"CVE-2026-{n:04d}"}} for n in range(300)]
     nvd = NVD(sleep=lambda s: None)
@@ -172,7 +172,7 @@ def test_a_sample_of_a_big_api_is_one_request():
 
 
 def test_a_rate_limit_wait_stops_for_a_cancel():
-    from duckduck.common.progress import Cancelled, Progress, tracking, wait
+    from blendhouse.common.progress import Cancelled, Progress, tracking, wait
 
     slept, progress = [], Progress()
 

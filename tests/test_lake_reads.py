@@ -6,16 +6,16 @@ import logging
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.pipeline import PipelineError, plan_pipeline, run_pipeline
-from duckduck.pipeline.catalogs import Column, TableInfo
-from duckduck.pipeline.lakeread import LakeTable
-from duckduck.pipeline.settings import lake_problems
+from blendhouse import DuckAPI
+from blendhouse.pipeline import PipelineError, plan_pipeline, run_pipeline
+from blendhouse.pipeline.catalogs import Column, TableInfo
+from blendhouse.pipeline.lakeread import LakeTable
+from blendhouse.pipeline.settings import lake_problems
 
 pytest.importorskip("pyarrow")
 
 
-def _setup(tmp_path, name="duckduck.json", **lake):
+def _setup(tmp_path, name="blendhouse.json", **lake):
     rows = {"batch": [pd.DataFrame({"id": [1, 2, 3], "name": ["a", "b", "c"]})]}
     duck = DuckAPI()
     duck.register_api_function("feed", lambda: rows["batch"][-1])
@@ -42,7 +42,7 @@ def test_silver_reads_raw_by_its_address_and_only_what_is_new(tmp_path, caplog):
 
     rows["batch"].append(pd.DataFrame({"id": [3, 4], "name": ["c2", "d"]}))
     run_pipeline(RAW, duck=duck, config_path=config, now=pd.Timestamp.now(tz="UTC") + pd.Timedelta(minutes=5))
-    with caplog.at_level(logging.INFO, logger="duckduck"):
+    with caplog.at_level(logging.INFO, logger="blendhouse"):
         second = run_pipeline(SILVER, duck=duck, config_path=config)
     assert second.steps[0]["rows"] == 2  # only what raw appended since: the WHERE went into the read
     assert any('read ' in r.getMessage() and '"_loaded_at" >' in r.getMessage() for r in caplog.records)
@@ -114,7 +114,7 @@ def test_a_catalog_table_by_its_name_read_from_its_files_or_on_athena(tmp_path, 
         def iter_table(self, database, table_name, where=None):
             yield self.table(database, table_name, where)
 
-    monkeypatch.setattr("duckduck.pipeline.lakeread._athena_of", lambda lake, account: FakeAthena())
+    monkeypatch.setattr("blendhouse.pipeline.lakeread._athena_of", lambda lake, account: FakeAthena())
     run = run_pipeline({**gold, "layer": None, "read_engine": "athena"}, duck=duck, config_path=with_catalog,
                        catalogs={"glue": catalog})
     assert run.writes[0]["rows"] == 2 and asked[0][:2] == ("corp", "feed")
@@ -145,7 +145,7 @@ def test_the_settings_are_checked():
 
 
 def test_a_notebook_reads_the_lake_too(tmp_path):
-    from duckduck.pipeline import notebook
+    from blendhouse.pipeline import notebook
 
     duck, config, _ = _setup(tmp_path)
     run_pipeline(RAW, duck=duck, config_path=config)

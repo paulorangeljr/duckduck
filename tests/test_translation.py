@@ -7,10 +7,10 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
-from duckduck.semantic.decisions import DecisionState  # noqa: E402
-from duckduck.semantic.jev import JevClient  # noqa: E402
-from duckduck.semantic.llm_extraction import LLMExtractionOutput, LLMExtractor, LLMValue  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic.decisions import DecisionState  # noqa: E402
+from blendhouse.semantic.jev import JevClient  # noqa: E402
+from blendhouse.semantic.llm_extraction import LLMExtractionOutput, LLMExtractor, LLMValue  # noqa: E402
 
 from test_answer_shapes import CATALOG, _duck  # noqa: E402
 
@@ -49,7 +49,7 @@ def test_the_rules_run_over_the_english_reading():
 
 
 def test_a_translation_that_loses_a_value_is_discarded(caplog):
-    caplog.set_level(logging.WARNING, logger="duckduck.semantic.llm")
+    caplog.set_level(logging.WARNING, logger="blendhouse.semantic.llm")
     lost_placeholder = _extractor(Translator("Which tables contain this IP?")).extract(
         "Em quais tabelas existe o ip 10.0.0.196?", NOW)
     assert lost_placeholder.english_question is None

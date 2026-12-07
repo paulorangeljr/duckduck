@@ -12,9 +12,9 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from duckduck.semantic import SemanticConfig, generate_catalog  # noqa: E402
-from duckduck.semantic.catalog_jobs import CatalogJobs  # noqa: E402
-from duckduck.semantic.commands import serve  # noqa: E402
+from blendhouse.semantic import SemanticConfig, generate_catalog  # noqa: E402
+from blendhouse.semantic.catalog_jobs import CatalogJobs  # noqa: E402
+from blendhouse.semantic.commands import serve  # noqa: E402
 
 from test_catalog_refresh import CountingLLM  # noqa: E402
 
@@ -26,7 +26,7 @@ def project(tmp_path, monkeypatch):
         "          'alerts': lambda limit=None: [{'ip': '10.0.0.1', 'sev': 'high'}],\n"
         "          'events': lambda limit=None: [{'ip': '10.0.0.1', 'kind': 'login'}]}\n"
     )
-    (tmp_path / "duckduck.json").write_text(json.dumps({
+    (tmp_path / "blendhouse.json").write_text(json.dumps({
         "services": {"src": {"connector": "python", "module": "src.py", "table_prefix": ""}},
         "ai_providers": {"claude": {"provider": "anthropic", "model": "claude-opus-5",
                                     "authentication": {"type": "local", "api_key": "k"}}},
@@ -35,7 +35,7 @@ def project(tmp_path, monkeypatch):
     }))
     llm = CountingLLM()
     monkeypatch.setattr(SemanticConfig, "build_llm", lambda self, duck, stage=None: llm)
-    config = str(tmp_path / "duckduck.json")
+    config = str(tmp_path / "blendhouse.json")
     generate_catalog(config_path=config, only=["hosts", "alerts"])  # the app starts from a catalog
     llm.drafted.clear()
     return config, llm
@@ -73,7 +73,7 @@ def test_a_table_is_added_as_a_job_and_the_app_uses_it_after(project):
     assert client.get(f"/api/catalog/jobs/{job['id']}?since={job['log_size']}").json()["log"] == []
     status = client.get("/api/catalog").json()
     assert status["not_in_catalog"] == [] and status["job"]["id"] == job["id"]
-    assert "events" in client.app.state.duckduck["search"].catalog.sources  # reloaded: questions use it
+    assert "events" in client.app.state.blendhouse["search"].catalog.sources  # reloaded: questions use it
 
 
 def test_redraft_one_table_or_everything(project):

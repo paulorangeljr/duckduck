@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("sqlalchemy")
 sys.path.insert(0, str(Path(__file__).parent))
 
-from duckduck import DuckAPI  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
 from test_athena import FakeAthena  # noqa: E402  (the suite's documented-shape boto3 fake)
 
 

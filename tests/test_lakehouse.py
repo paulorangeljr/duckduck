@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-import duckduck.connectors.lake.lakehouse as lakehouse_module
-from duckduck.connectors.lake.lakehouse import LakehouseConnection
+import blendhouse.connectors.lake.lakehouse as lakehouse_module
+from blendhouse.connectors.lake.lakehouse import LakehouseConnection
 
 
 def _make_lake(monkeypatch):

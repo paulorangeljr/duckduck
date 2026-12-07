@@ -8,7 +8,7 @@ import subprocess
 import pandas as pd
 import pytest
 
-from duckduck.notebook import charting, sqlcells
+from blendhouse.notebook import charting, sqlcells
 
 
 def _strict(text):
@@ -143,10 +143,10 @@ def test_outputs_carry_the_token_and_the_total():
     result = sqlcells.frame_result(frame, {"name": "nums", "show": 100})
     assert result["total"] == 500 and charting.find(result["frame"], None, None) is frame
     html = sqlcells.render(result)["text/html"]
-    data = json.loads(html.split('class="duckduck-rows">')[1].split("</script>")[0])
+    data = json.loads(html.split('class="blendhouse-rows">')[1].split("</script>")[0])
     assert data["frame"] == result["frame"] and data["total"] == 500 and data["more"] is True
     shown = sqlcells.dataframe_display(frame)["text/html"]
-    plain = json.loads(shown.split('class="duckduck-rows">')[1].split("</script>")[0])
+    plain = json.loads(shown.split('class="blendhouse-rows">')[1].split("</script>")[0])
     assert plain["plain"] is True and plain["total"] == 500
     assert charting.find(plain["frame"], None, None) is frame
 
@@ -158,7 +158,7 @@ def test_the_viewer_with_every_row_is_valid_javascript(tmp_path):
     done = subprocess.run([shutil.which("node"), "--check", str(path)], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     # the Rows option, the request and the empty-is-missing reading are there
-    for piece in ("__duckduckChartAll", "'Every row'", "function want()", "function nv(v)"):
+    for piece in ("__blendhouseChartAll", "'Every row'", "function want()", "function nv(v)"):
         assert piece in sqlcells._VIEWER_JS
 
 
@@ -180,5 +180,5 @@ def test_the_cell_viewer_reads_a_whole_value_past_the_output_cut():
 
 
 def test_the_toolbar_folds_the_result_and_opens_a_whole_cell():
-    for piece in ("▾ Hide", "__duckduckHidden", "function showCell", "__duckduckCell", "↵ Wrap", "STACK"):
+    for piece in ("▾ Hide", "__blendhouseHidden", "function showCell", "__blendhouseCell", "↵ Wrap", "STACK"):
         assert piece in sqlcells._VIEWER_JS

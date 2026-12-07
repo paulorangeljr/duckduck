@@ -5,8 +5,8 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-import duckduck.connectors.lake.lakehouse as lakehouse_module
-from duckduck import BlobStorage
+import blendhouse.connectors.lake.lakehouse as lakehouse_module
+from blendhouse import BlobStorage
 
 
 def _make_blob(monkeypatch, **kwargs):

@@ -4,7 +4,7 @@ import duckdb
 import pytest
 from pydantic import ValidationError
 
-from duckduck.semantic import (
+from blendhouse.semantic import (
     Catalog,
     Filter,
     Join,
@@ -15,7 +15,7 @@ from duckduck.semantic import (
     RelationshipGraph,
     TimeRangeFilter,
 )
-from duckduck.semantic.compiler import compile_plan, render_literal
+from blendhouse.semantic.compiler import compile_plan, render_literal
 from semantic_helpers import CATALOG_PATH, NOW
 
 

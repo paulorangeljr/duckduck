@@ -7,10 +7,10 @@ import sqlite3
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common.kinds import CATALOG, RAW_QUERY, kind_of
-from duckduck.common.pushdown import sortable_of
-from duckduck.connectors.registry import SERVICE_REGISTRY
+from blendhouse import DuckAPI
+from blendhouse.common.kinds import CATALOG, RAW_QUERY, kind_of
+from blendhouse.common.pushdown import sortable_of
+from blendhouse.connectors.registry import SERVICE_REGISTRY
 
 #: tables whose source can't sort for a top N — and why. A new table goes in here or gets @sortable.
 NO_SORT = {
@@ -61,7 +61,7 @@ def _rows(n=30, missing=()):
 
 def test_a_sql_database_gets_order_by_and_limit_together(tmp_path, caplog):
     sa = pytest.importorskip("sqlalchemy")
-    from duckduck.connectors.databases.sql import SQLDatabase
+    from blendhouse.connectors.databases.sql import SQLDatabase
 
     path = tmp_path / "db.sqlite"
     with sqlite3.connect(path) as conn:
@@ -69,7 +69,7 @@ def test_a_sql_database_gets_order_by_and_limit_together(tmp_path, caplog):
     db = SQLDatabase(f"sqlite:///{path}")
     duck = DuckAPI()
     duck.register_api_function("db_table", db.table)
-    with caplog.at_level(logging.INFO, logger="duckduck"):
+    with caplog.at_level(logging.INFO, logger="blendhouse"):
         got = duck.sql("SELECT id FROM db_table WHERE table_name = 't' ORDER BY score DESC LIMIT 3").fetchall()
     assert got == duckdb_answer(_rows(missing={3, 9}), "score DESC", 3)
     sent = [r.getMessage() for r in caplog.records if r.getMessage().startswith("sqlite:")]
@@ -77,7 +77,7 @@ def test_a_sql_database_gets_order_by_and_limit_together(tmp_path, caplog):
     assert any("✓ LIMIT 3 → limit (sorted at the source" in r.getMessage() for r in caplog.records)
     # text: the database's collation isn't DuckDB's — neither the order nor the limit is sent
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="duckduck"):
+    with caplog.at_level(logging.INFO, logger="blendhouse"):
         got = duck.sql("SELECT name FROM db_table WHERE table_name = 't' ORDER BY name DESC LIMIT 2").fetchall()
     assert [r[0] for r in got] == ["n29", "n28"]
     sent = [r.getMessage() for r in caplog.records if r.getMessage().startswith("sqlite:")]
@@ -134,7 +134,7 @@ class _SNSession:
 
 
 def test_servicenow_reads_pages_in_order_and_stops_at_the_top():
-    from duckduck.connectors.api.servicenow import ServiceNow
+    from blendhouse.connectors.api.servicenow import ServiceNow
 
     rows = [{"number": f"INC{i:03d}", "opened_at": "" if i % 5 == 0 else f"2026-09-{1 + (i * 7) % 28:02d} 10:00:00"}
             for i in range(40)]
@@ -154,7 +154,7 @@ def test_servicenow_reads_pages_in_order_and_stops_at_the_top():
 
 
 def test_insightvm_assets_sort_by_risk_score():
-    from duckduck.connectors.api.insightvm import InsightVM
+    from blendhouse.connectors.api.insightvm import InsightVM
 
     vm = InsightVM("h", "u", "p")
     assets = [{"id": i, "riskScore": float((i * 13) % 50)} for i in range(50)]

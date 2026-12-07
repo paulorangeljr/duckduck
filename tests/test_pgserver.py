@@ -1,4 +1,4 @@
-"""duckduck's tables over the PostgreSQL wire protocol (``duckduck.pgserver``): what SQL clients see and can do.
+"""blendhouse's tables over the PostgreSQL wire protocol (``blendhouse.pgserver``): what SQL clients see and can do.
 
 A tiny client written here (``Wire``: plain sockets) covers the protocol itself and cancelling; psycopg, when
 installed, plays a real client (the extended protocol, binary values, prepared statements, TLS)."""
@@ -16,12 +16,12 @@ import time
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common import progress
-from duckduck.common.kinds import catalog
-from duckduck.pgserver import PGServer
-from duckduck.pgserver import catalog as pgcat
-from duckduck.pgserver import protocol as pg
+from blendhouse import DuckAPI
+from blendhouse.common import progress
+from blendhouse.common.kinds import catalog
+from blendhouse.pgserver import PGServer
+from blendhouse.pgserver import catalog as pgcat
+from blendhouse.pgserver import protocol as pg
 
 
 class Glue:
@@ -78,7 +78,7 @@ class Wire:
     def __init__(self, port, user="me", password=None):
         self.port = port
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=10)
-        body = struct.pack("!i", pg.PROTOCOL_V3) + b"user\x00" + user.encode() + b"\x00database\x00duckduck\x00\x00"
+        body = struct.pack("!i", pg.PROTOCOL_V3) + b"user\x00" + user.encode() + b"\x00database\x00blendhouse\x00\x00"
         self.sock.sendall(struct.pack("!i", len(body) + 4) + body)
         self.params, self.key = {}, None
         while True:
@@ -271,7 +271,7 @@ def test_what_clients_send_besides_queries(served):
     cols, rows, _, _ = w.query("SELECT version(), current_user, current_schema(), count(*) FROM nvd.cves")
     assert [c[0] for c in cols] == ["version", "current_user", "current_schema", "count"]
     assert rows[0][1:] == ["me", "public", "2"] and rows[0][0].startswith("PostgreSQL ")
-    assert len(w.query("SHOW TABLES")[1]) >= 4  # duckduck's own list
+    assert len(w.query("SHOW TABLES")[1]) >= 4  # blendhouse's own list
     w.close()
 
 
@@ -319,12 +319,12 @@ def test_passwords_and_where_it_may_listen():
 
 
 def test_config_section(tmp_path, monkeypatch):
-    from duckduck.pgserver.server import config_problems
+    from blendhouse.pgserver.server import config_problems
 
     assert config_problems({"enabled": True, "port": 5433}) == []
     problems = " ".join(config_problems({"prot": 1, "ssl_required": True, "host": "0.0.0.0"}))
     assert "prot" in problems and "needs pg_server.tls" in problems and "reachable from other machines" in problems
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": {}, "pg_server": {
         "port": 0, "database": "lake", "columns_file": "cols.json",
         "authentication": {"type": "local", "carol": "pw"}}}))
@@ -332,7 +332,7 @@ def test_config_section(tmp_path, monkeypatch):
     server = PGServer.from_config(duck, str(path))
     assert server.database == "lake" and server.columns.path == str(tmp_path / "cols.json")
     assert server.password_check("carol", "pw") and not server.password_check("carol", "no")
-    monkeypatch.setenv("DUCKDUCK_PG_PASSWORD", "envpw")
+    monkeypatch.setenv("BLENDHOUSE_PG_PASSWORD", "envpw")
     path.write_text(json.dumps({"services": {}, "pg_server": {"port": 0}}))
     assert PGServer.from_config(duck, str(path)).password_check("anyone", "envpw")
 
@@ -343,7 +343,7 @@ def test_config_section(tmp_path, monkeypatch):
 def test_psycopg_extended_protocol_binary_and_prepared(served):
     psycopg = pytest.importorskip("psycopg")
     server, _, glue, _ = served
-    with psycopg.connect(f"host=127.0.0.1 port={server.port} dbname=duckduck user=me", autocommit=True) as c:
+    with psycopg.connect(f"host=127.0.0.1 port={server.port} dbname=blendhouse user=me", autocommit=True) as c:
         rows = c.execute('SELECT host FROM "s3_data.sec".proxy_logs WHERE bytes > %s', [10]).fetchall()
         assert rows == [("b",)] and glue.calls[-1]["where"][0].value == 10
         values = ("SELECT 1::int, 2::bigint, 2.5::double, 1.25::decimal(5,2), true, date '2026-01-02', "
@@ -372,7 +372,7 @@ def test_psycopg_over_tls(tmp_path):
     server = PGServer(duck, port=0, users={"alice": "pw"}, tls=(str(tmp_path / "c.pem"), str(tmp_path / "k.pem")),
                       ssl_required=True).start()
     try:
-        dsn = f"host=127.0.0.1 port={server.port} dbname=duckduck user=alice password=pw"
+        dsn = f"host=127.0.0.1 port={server.port} dbname=blendhouse user=alice password=pw"
         with psycopg.connect(dsn + " sslmode=require") as c:
             assert c.info.pgconn.ssl_in_use and c.execute("SELECT count(*) FROM nvd.cves").fetchone() == (2,)
         with pytest.raises(psycopg.OperationalError, match="encrypted"):
@@ -401,7 +401,7 @@ def test_types_go_out_as_postgresql_s():
 
 
 def test_catalog_rewrite_keeps_strings_and_comments():
-    from duckduck.addresses import _masked
+    from blendhouse.addresses import _masked
 
     duck, _, _ = _duck()
     import duckdb
@@ -464,7 +464,7 @@ def test_sql_generated_from_the_placeholder_column_still_runs(served):
 
 def test_psycopg_sends_a_list_as_an_array(served):
     psycopg = pytest.importorskip("psycopg")
-    with psycopg.connect(f"host=127.0.0.1 port={served[0].port} dbname=duckduck user=me", autocommit=True) as c:
+    with psycopg.connect(f"host=127.0.0.1 port={served[0].port} dbname=blendhouse user=me", autocommit=True) as c:
         assert c.execute("SELECT %s::text[] AS a", [["x", "y z", None]]).fetchone() == (["x", "y z", None],)
         assert c.execute("SELECT id FROM nvd.cves WHERE severity = ANY(%s) ORDER BY id", [["HIGH", "LOW"]]).fetchall() \
             == [("CVE-1",), ("CVE-2",)]
@@ -478,7 +478,7 @@ def test_saved_tables_follow_the_config_file_and_sit_in_their_connector_s_schema
     default database (sharepoint.duckdefault.x) sits in schema sharepoint, like the table itself."""
     from typing import Optional
 
-    from duckduck.common.kinds import needs_arguments
+    from blendhouse.common.kinds import needs_arguments
 
     @needs_arguments(("list_id", "list_name"))
     def list_items(site_name: Optional[str] = None, list_id: Optional[str] = None,
@@ -491,7 +491,7 @@ def test_saved_tables_follow_the_config_file_and_sit_in_their_connector_s_schema
     duck.register_api_function("sharepoint_list_items", list_items)
     duck.service_of["sharepoint_list_items"] = "sharepoint"
     duck.service_prefix["sharepoint"] = "sharepoint"
-    config = tmp_path / "duckduck.json"
+    config = tmp_path / "blendhouse.json"
     first = "select * from sharepoint.duckdefault.list_items where site_name='a' and list_name='tasks'"
     config.write_text(json.dumps({"services": {}, "views": {"sharepoint.duckdefault.tasks": {"sql": first}}}))
     duck.register_view("sharepoint.duckdefault.tasks", {"sql": first})
@@ -522,10 +522,10 @@ def test_saved_tables_follow_the_config_file_and_sit_in_their_connector_s_schema
         server.shutdown()
 
 
-def test_views_from_a_sql_client_are_saved_tables_in_duckduck_json(tmp_path):
+def test_views_from_a_sql_client_are_saved_tables_in_blendhouse_json(tmp_path):
     """CREATE [OR REPLACE] / ALTER … RENAME / COMMENT ON / DROP VIEW — the web app's Save as table, from DBeaver."""
     duck, _, _ = _duck()
-    config = tmp_path / "duckduck.json"
+    config = tmp_path / "blendhouse.json"
     config.write_text(json.dumps({"services": {}, "views": {}}))
     saved_views = lambda: json.loads(config.read_text())["views"]  # noqa: E731
 
@@ -566,7 +566,7 @@ def test_views_from_a_sql_client_are_saved_tables_in_duckduck_json(tmp_path):
         assert w.query("DROP VIEW nvd.triage.urgent")[2] == ["DROP VIEW"]
         assert w.query("DROP VIEW IF EXISTS nvd.triage.urgent")[3] is None
         assert "nvd.triage.urgent" not in saved_views() and "nvd_triage_urgent" not in duck.functions
-        assert (tmp_path / "duckduck.json.bak").exists()
+        assert (tmp_path / "blendhouse.json.bak").exists()
         w.close()
     finally:
         server.shutdown()

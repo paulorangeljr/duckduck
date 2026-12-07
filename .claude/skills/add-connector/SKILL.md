@@ -1,9 +1,9 @@
 ---
 name: add-connector
-description: Add a new duckduck connector (an API, storage or database wrapper) — the table methods, push-down parameters, pagination, auto_register entry, tests, and the Spark strategy each table declares. Use whenever a new data source, wrapper or connector is being added to duckduck, or an existing connector gets a new table.
+description: Add a new blendhouse connector (an API, storage or database wrapper) — the table methods, push-down parameters, pagination, auto_register entry, tests, and the Spark strategy each table declares. Use whenever a new data source, wrapper or connector is being added to blendhouse, or an existing connector gets a new table.
 ---
 
-# Adding a connector to duckduck
+# Adding a connector to blendhouse
 
 Read CLAUDE.md's "Adding a new API wrapper" section first; this is the checklist that goes with it.
 Every step ends in something a test checks.
@@ -26,7 +26,7 @@ the shapes you couldn't verify in one place.
 
 ## 2. Write the connector
 
-- `duckduck/connectors/<kind>/<name>.py` — `api/` (HTTP), `lake/` (files on object storage), `databases/` (query engines), `local/` — a class with `from_secret(cls, secret, **overrides)`; it imports its tools from `duckduck.common` (`from ...common.pushdown import Condition`, `slicing`, `retry`, `logs`, `kinds`, `sparkplan`).
+- `blendhouse/connectors/<kind>/<name>.py` — `api/` (HTTP), `lake/` (files on object storage), `databases/` (query engines), `local/` — a class with `from_secret(cls, secret, **overrides)`; it imports its tools from `blendhouse.common` (`from ...common.pushdown import Condition`, `slicing`, `retry`, `logs`, `kinds`, `sparkplan`).
 - Table methods: structural args required and positional; column filters `Optional[X] = None`; `where` when the
   server takes arbitrary conditions (plus `pushdown_blocker` for what it can't; declare `WHERE_OPS` with `"in"` and
   an `IN_MAX` per request when it can take a list of values — that's what narrows it in a JOIN); `limit: Optional[int] = None`
@@ -37,11 +37,11 @@ the shapes you couldn't verify in one place.
   cross-source join reads the whole probe table without it). A fixed listing whose source has no filter at all
   goes in the test's `NO_PUSHDOWN` with the reason. The test fails for a new table that does neither.
 - Log HTTP with `instrument_session(self.session)`; report pages with `PageProgress`.
-- **Retries**: an HTTP connector keeps `self.retry = RetryPolicy()` (`duckduck.common.retry`) and sends every request
+- **Retries**: an HTTP connector keeps `self.retry = RetryPolicy()` (`blendhouse.common.retry`) and sends every request
   through `send(self.retry, "<name>", lambda timeout: self.session.get(..., timeout=timeout), <default timeout>,
-  what=...)` — then a service's `"retry"` in duckduck.json and a pipeline's `"retry"` reach it with no other code.
+  what=...)` — then a service's `"retry"` in blendhouse.json and a pipeline's `"retry"` reach it with no other code.
   Never hard-code `timeout=` or write its own retry loop (NVD's predates it).
-- **Idempotency — required**: a class attribute `IDEMPOTENCY` (`duckduck.common.idempotency`) saying what a
+- **Idempotency — required**: a class attribute `IDEMPOTENCY` (`blendhouse.common.idempotency`) saying what a
   pipeline run that failed half-way does next with this source. `checkpoint(why, column=…)` when its page-by-page
   reader sorts (`@sortable` + `order_by` on the `iter_`) **and** a `col > value` filter reaches the source (a
   `col_gt` parameter or `where`): the next attempt continues after the last batch on disk; `column` = one every row
@@ -52,9 +52,9 @@ the shapes you couldn't verify in one place.
   (`stream_results`), `LakehouseConnection.scan_batches` (DuckDB record batches), the API's pages — never the whole
   result first and then sliced: a pipeline with `batch_rows` relies on it not to run out of memory.
 - **Page loop**: a page-numbered or offset API that reports a total pages through
-  `duckduck.common.slicing.pages(fetch_page, page_size)` — `fetch_page(n) -> (rows, total_rows or None)` — never its own
+  `blendhouse.common.slicing.pages(fetch_page, page_size)` — `fetch_page(n) -> (rows, total_rows or None)` — never its own
   `while` loop. That is what lets Spark split the read. Cursor APIs keep their own loop.
-- `@needs_arguments(...)` (`duckduck.common.kinds`) on a table whose optional arguments are really needed — one of a
+- `@needs_arguments(...)` (`blendhouse.common.kinds`) on a table whose optional arguments are really needed — one of a
   group (`("list_id", "list_name")`) or a single one (`"drive_id"`); leave out what the config can supply. SQL
   clients then see in its comment which arguments to put in the WHERE, and its usage example shows them.
 - `@catalog` on listing methods (with `lists="<table fn>"` when its rows are that function's arguments),
@@ -62,7 +62,7 @@ the shapes you couldn't verify in one place.
   such a catalog** whenever the source can list its tables: without it SQL clients (the PostgreSQL endpoint)
   only see the function (arguments in the WHERE), the SQL tab can't show them, and catalog generation can't discover them. `drafts=False` when the listing
   is mostly the platform's own tables (ServiceNow's `sys_db_object`), so they aren't all drafted.
-- **ORDER BY at the source — every table decides it** (`duckduck.common.pushdown.sortable`): a query's
+- **ORDER BY at the source — every table decides it** (`blendhouse.common.pushdown.sortable`): a query's
   `ORDER BY … LIMIT n` should read the top n, not the whole table. Add `order_by: Optional[List[Tuple[str,
   bool]]] = None` (before `limit`) and one of:
   - an **API that sorts its pages** (`order_by=-field`, `sort=field,DESC`, `ORDERBYDESCfield`):
@@ -110,11 +110,11 @@ picklable (it travels to Spark executors for partitioned reads).
 
 ## 4. Register it
 
-- `SERVICE_REGISTRY` in `duckduck/connectors/registry.py` (`factory`, `tables`, `streaming_tables`,
+- `SERVICE_REGISTRY` in `blendhouse/connectors/registry.py` (`factory`, `tables`, `streaming_tables`,
   `requires_authentication`, `path_options`).
-- `_CONNECTOR_SOURCE_LABELS` in `duckduck/core.py`; `SOURCE_KINDS` in `duckduck/semantic/admin.py` (icon);
-  the page's `CONNECTOR_INFO` blurb in `duckduck/semantic/webpage.py`.
-- An entry in `duckduck.example.json` (a secret-manager `authentication` block, never real secrets).
+- `_CONNECTOR_SOURCE_LABELS` in `blendhouse/core.py`; `SOURCE_KINDS` in `blendhouse/semantic/admin.py` (icon);
+  the page's `CONNECTOR_INFO` blurb in `blendhouse/semantic/webpage.py`.
+- An entry in `blendhouse.example.json` (a secret-manager `authentication` block, never real secrets).
 
 ## 5. Test it — `tests/test_<name>.py`
 

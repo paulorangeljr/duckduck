@@ -1,4 +1,4 @@
-"""Saved tables: a query kept as a table in duckduck.json (views) — bound to a table function (push-down unchanged)
+"""Saved tables: a query kept as a table in blendhouse.json (views) — bound to a table function (push-down unchanged)
 or a saved query (run each time, no file access) — registered by auto_register, created and removed from the page."""
 
 import json
@@ -7,8 +7,8 @@ import warnings
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.views import clean_definition, suggested_name
+from blendhouse import DuckAPI
+from blendhouse.views import clean_definition, suggested_name
 
 
 class Tables:
@@ -122,7 +122,7 @@ def _project(tmp_path, views, broken=True):
               "views": views}
     if broken:
         config["services"]["down"] = {"connector": "restcountries"}  # no authentication → fails to start
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps(config))
     return path
 
@@ -146,7 +146,7 @@ def test_auto_register_brings_them_back_and_says_why_one_couldnt(tmp_path):
 
 
 def test_the_config_validates_them():
-    from duckduck.semantic.admin import validate_config
+    from blendhouse.semantic.admin import validate_config
 
     ok = validate_config({"services": {}, "views": {"a": {"sql": "SELECT 1"}, "b": {"table": "t", "args": {"x": 1}}}})
     assert ok == {"errors": [], "warnings": []}
@@ -158,7 +158,7 @@ def test_the_web_app_saves_and_removes_them(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     path = _project(tmp_path, {}, broken=False)
     readonly = TestClient(serve(config_path=str(path), run=False))
@@ -176,7 +176,7 @@ def test_the_web_app_saves_and_removes_them(tmp_path):
     assert made.status_code == 200 and made.json()["kind"] == "bound"  # a plain call stays bound
     saved = json.loads(path.read_text())["views"]
     assert saved == {"sn_incident": {"table": "sn_table", "args": {"table_name": "incident"}, "description": "Incidents"}}
-    assert (tmp_path / "duckduck.json.bak").exists()
+    assert (tmp_path / "blendhouse.json.bak").exists()
     assert client.post("/api/sql", json={"sql": "SELECT count(*) FROM sn_incident"}).json()["rows"] == [[2]]
     tables = {t["name"]: t for t in client.get("/api/tables").json()}
     assert tables["sn_incident"]["saved"] == "bound" and tables["sn_incident"]["service"] == "sn"
@@ -193,7 +193,7 @@ def test_the_web_app_saves_and_removes_them(tmp_path):
 
 
 def test_the_page():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="sqlsave"' in PAGE and 'id="viewdlg"' in PAGE and "data-savetable=" in PAGE
     assert 'data-cfgpage="saved"' in PAGE and "function formSaved(" in PAGE
@@ -201,7 +201,7 @@ def test_the_page():
 
 
 def test_a_dotted_name_starts_with_a_connector():
-    from duckduck import DuckAPI, views
+    from blendhouse import DuckAPI, views
 
     duck = DuckAPI()
     duck.register_api_function("nvd_cves", lambda limit=None: [{"id": "CVE-1"}])

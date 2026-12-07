@@ -7,10 +7,10 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, CatalogGenerator  # noqa: E402
-from duckduck.semantic.generation import GenEntity, GenField, GenSource, GenVocabulary  # noqa: E402
-from duckduck.semantic.profiling import profile_frame  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, CatalogGenerator  # noqa: E402
+from blendhouse.semantic.generation import GenEntity, GenField, GenSource, GenVocabulary  # noqa: E402
+from blendhouse.semantic.profiling import profile_frame  # noqa: E402
 
 N = 40
 ALERTS = pd.DataFrame({

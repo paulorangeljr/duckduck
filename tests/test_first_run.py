@@ -9,9 +9,9 @@ import pytest
 pytest.importorskip("pydantic")
 pytest.importorskip("yaml")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import CatalogUnavailable, SemanticConfig, SemanticSearch  # noqa: E402
-from duckduck.semantic.__main__ import main  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import CatalogUnavailable, SemanticConfig, SemanticSearch  # noqa: E402
+from blendhouse.semantic.__main__ import main  # noqa: E402
 
 from test_catalog_refresh import CountingLLM  # noqa: E402
 
@@ -25,7 +25,7 @@ def project(tmp_path, monkeypatch):
     )
     services = {"src": {"connector": "python", "module": "src.py", "table_prefix": ""}}
     (tmp_path / "services_only.json").write_text(json.dumps({"services": services}))
-    (tmp_path / "duckduck.json").write_text(json.dumps({
+    (tmp_path / "blendhouse.json").write_text(json.dumps({
         "services": services,
         "ai_providers": {"claude": {"provider": "anthropic", "model": "claude-opus-5",
                                     "authentication": {"type": "local", "api_key": "k"}}},
@@ -45,15 +45,15 @@ def test_a_config_with_only_services_is_a_valid_start(project):
 
 def test_asking_without_a_catalog_says_how_to_get_one(project):
     duck = DuckAPI()
-    duck.auto_register(config_path=str(project / "duckduck.json"))
+    duck.auto_register(config_path=str(project / "blendhouse.json"))
     with pytest.raises(CatalogUnavailable) as missing:
-        SemanticSearch.from_config(duck, str(project / "duckduck.json"))
+        SemanticSearch.from_config(duck, str(project / "blendhouse.json"))
     assert missing.value.path == str(project / "catalog.yaml")
     assert "no semantic catalog" in str(missing.value) and "generate-catalog" in str(missing.value)
     assert "SQL tab" in str(missing.value)
     (project / "catalog.yaml").write_text("sources: [not, a, mapping")  # broken YAML
     with pytest.raises(CatalogUnavailable, match="can't be used"):
-        SemanticSearch.from_config(duck, str(project / "duckduck.json"))
+        SemanticSearch.from_config(duck, str(project / "blendhouse.json"))
 
 
 def test_a_search_without_a_catalog_refuses_to_answer(project):
@@ -72,12 +72,12 @@ def test_the_cli_prints_the_way_forward_instead_of_a_traceback(project, capsys):
     assert "no semantic catalog" in err and "Traceback" not in err
 
 
-@pytest.mark.parametrize("config", ["services_only.json", "duckduck.json"])
+@pytest.mark.parametrize("config", ["services_only.json", "blendhouse.json"])
 def test_the_web_app_starts_and_sql_works(project, config):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     client = TestClient(serve(config_path=str(project / config), run=False))
     meta = client.get("/api/meta").json()
@@ -94,9 +94,9 @@ def test_drafting_the_catalog_from_config_makes_ask_work(project):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
-    client = TestClient(serve(config_path=str(project / "duckduck.json"), run=False, allow_config_edit=True))
+    client = TestClient(serve(config_path=str(project / "blendhouse.json"), run=False, allow_config_edit=True))
     assert client.get("/api/meta").json()["setup"] is not None
     job = client.post("/api/catalog/generate", json={}).json()
     for _ in range(300):
@@ -111,18 +111,18 @@ def test_drafting_the_catalog_from_config_makes_ask_work(project):
 
 def test_serving_prints_the_quick_link_to_enable_ask(project, monkeypatch, capsys):
     pytest.importorskip("fastapi")
-    from duckduck.semantic import commands, server
+    from blendhouse.semantic import commands, server
 
     monkeypatch.setattr(server, "run", lambda app, host, port: None)
-    commands.serve(config_path=str(project / "duckduck.json"), port=9999)
+    commands.serve(config_path=str(project / "blendhouse.json"), port=9999)
     out = capsys.readouterr().out
     assert "http://127.0.0.1:9999/#enable-ask" in out and "--edit-config" in out
-    commands.serve(config_path=str(project / "duckduck.json"), port=9999, allow_config_edit=True)
+    commands.serve(config_path=str(project / "blendhouse.json"), port=9999, allow_config_edit=True)
     assert "--edit-config" not in capsys.readouterr().out.split("#enable-ask")[1]
 
 
 def test_the_page_has_the_quick_link():
     pytest.importorskip("fastapi")
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert 'id="enablebar"' in PAGE and 'href="#enable-ask"' in PAGE and 'id="enablecard"' in PAGE

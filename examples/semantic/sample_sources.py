@@ -77,7 +77,7 @@ def build_sources(now: datetime) -> dict:
 
 
 def tables(now: Optional[str] = None) -> dict:
-    """Entry point for the `python` connector (see duckduck.local.json)."""
+    """Entry point for the `python` connector (see blendhouse.local.json)."""
     moment = datetime.fromisoformat(now) if now else datetime.utcnow().replace(microsecond=0)
     return build_sources(moment)
 

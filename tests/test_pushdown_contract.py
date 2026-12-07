@@ -10,8 +10,8 @@ import inspect
 
 import pytest
 
-from duckduck.common.kinds import CATALOG, RAW_QUERY, kind_of
-from duckduck.connectors.registry import SERVICE_REGISTRY
+from blendhouse.common.kinds import CATALOG, RAW_QUERY, kind_of
+from blendhouse.connectors.registry import SERVICE_REGISTRY
 
 #: tables whose source offers no way to filter — a fixed listing read whole every time. Why, in one line each
 #: (a new exemption needs one too). A by-id endpoint is NOT here: its id is a structural argument a join key

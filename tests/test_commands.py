@@ -1,4 +1,4 @@
-"""CLI ↔ Python parity for `python -m duckduck.semantic`, and the docs that promise it."""
+"""CLI ↔ Python parity for `python -m blendhouse.semantic`, and the docs that promise it."""
 
 import json
 import os
@@ -9,13 +9,13 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-import duckduck.semantic as semantic  # noqa: E402
-from duckduck.semantic import ask, connect, generate_catalog, jev_check  # noqa: E402
-from duckduck.semantic.__main__ import build_parser, main  # noqa: E402
-from duckduck.semantic.generation import GenSource, GenVocabulary, GenField, GenEntity  # noqa: E402
+import blendhouse.semantic as semantic  # noqa: E402
+from blendhouse.semantic import ask, connect, generate_catalog, jev_check  # noqa: E402
+from blendhouse.semantic.__main__ import build_parser, main  # noqa: E402
+from blendhouse.semantic.generation import GenSource, GenVocabulary, GenField, GenEntity  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOCAL_CONFIG = os.path.join(REPO, "examples", "semantic", "duckduck.local.json")
+LOCAL_CONFIG = os.path.join(REPO, "examples", "semantic", "blendhouse.local.json")
 QUESTION = "Which machines communicated with 203.0.113.9?"
 
 
@@ -29,12 +29,12 @@ def test_every_subcommand_has_an_exported_python_function():
     for name, sub in _subcommands().items():
         fn = sub.get_default("python")
         assert fn is not None, f"subcommand {name!r} has no Python equivalent"
-        assert getattr(semantic, fn.__name__) is fn, f"{fn.__name__} isn't exported from duckduck.semantic"
+        assert getattr(semantic, fn.__name__) is fn, f"{fn.__name__} isn't exported from blendhouse.semantic"
 
 
 def test_readme_documents_the_python_equivalent_of_every_cli_command():
     readme = open(os.path.join(REPO, "README.md")).read()
-    documented = set(re.findall(r"python -m duckduck\.semantic(?: --config \S+)?(?: -v(?: [a-z]+)?)? ([a-z][a-z-]*)", readme))
+    documented = set(re.findall(r"python -m blendhouse\.semantic(?: --config \S+)?(?: -v(?: [a-z]+)?)? ([a-z][a-z-]*)", readme))
     assert documented, "README shows no CLI commands?"
     for name in documented:
         fn = _subcommands()[name].get_default("python")
@@ -95,13 +95,13 @@ class ScriptedLLM:
 @pytest.fixture
 def gen_config(tmp_path, monkeypatch):
     (tmp_path / "gen.py").write_text("TABLES = {'assets': lambda limit=None: [{'hostname': 'web-1', 'os': 'linux'}]}\n")
-    cfg = tmp_path / "duckduck.json"
+    cfg = tmp_path / "blendhouse.json"
     cfg.write_text(json.dumps({
         "services": {"syn": {"connector": "python", "module": "gen.py", "table_prefix": ""}},
         "ai_providers": {"claude": {"authentication": {"type": "local", "api_key": "sk-test"}}},
         "semantic": {"default_llm": "claude", "catalog_generation": {"output_path": "drafted.yaml"}},
     }))
-    from duckduck.semantic.config import SemanticConfig
+    from blendhouse.semantic.config import SemanticConfig
 
     monkeypatch.setattr(SemanticConfig, "build_llm", lambda self, duck, stage=None: ScriptedLLM())
     return tmp_path, str(cfg)
@@ -125,7 +125,7 @@ def test_generate_catalog_python_and_cli(gen_config, capsys):
 
 
 def test_jev_check_python_and_cli(tmp_path, monkeypatch, capsys):
-    cfg = tmp_path / "duckduck.json"
+    cfg = tmp_path / "blendhouse.json"
     cfg.write_text(json.dumps({
         "services": {},
         "ai_providers": {"jev": {"provider": "jev", "authentication": {"type": "local", "api_key": "k"}}},

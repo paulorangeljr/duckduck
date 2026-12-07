@@ -1,6 +1,6 @@
 """SparkJob: the engineer writes transform() in PySpark; reading, the target, the load, the state and the audit
 columns are the framework's (the same runner as a SQL pipeline). The contract tests run without Spark; the ones
-taking the ``spark`` fixture run with DUCKDUCK_SPARK_TESTS=1."""
+taking the ``spark`` fixture run with BLENDHOUSE_SPARK_TESTS=1."""
 
 import json
 import os
@@ -9,9 +9,9 @@ import textwrap
 
 import pytest
 
-from duckduck.pipeline import Pipelines, SparkJob
-from duckduck.pipeline.job import jobs_in
-from duckduck.pipeline.spec import PipelineError
+from blendhouse.pipeline import Pipelines, SparkJob
+from blendhouse.pipeline.job import jobs_in
+from blendhouse.pipeline.spec import PipelineError
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "examples")
 
@@ -233,7 +233,7 @@ def test_bad_declarations_name_the_fix():
 
 def test_a_py_file_of_jobs_is_found_for_the_cli(tmp_path):
     (tmp_path / "jobs.py").write_text(textwrap.dedent("""
-        from duckduck.pipeline import SparkJob
+        from blendhouse.pipeline import SparkJob
 
         class Base(SparkJob):  # abstract: no transform — not a job
             pass
@@ -256,7 +256,7 @@ def spark():
     from pyspark.sql import SparkSession
 
     try:
-        session = (SparkSession.builder.master("local[1]").appName("duckduck-job-tests")
+        session = (SparkSession.builder.master("local[1]").appName("blendhouse-job-tests")
                    .config("spark.ui.enabled", "false").config("spark.ui.showConsoleProgress", "false")
                    .config("spark.sql.shuffle.partitions", "2").getOrCreate())
     except Exception as exc:  # noqa: BLE001 — no Java…
@@ -272,7 +272,7 @@ def lake(tmp_path, monkeypatch):
                     ignore=shutil.ignore_patterns("lake"))
     shutil.copytree(os.path.join(EXAMPLES, "local"), tmp_path / "local")
     monkeypatch.chdir(tmp_path / "pipeline")
-    p = Pipelines(config="duckduck.pipeline.json")
+    p = Pipelines(config="blendhouse.pipeline.json")
     p.domain("raw_inventory.json").run()
     p.domain("silver_inventory.json").run()
     return tmp_path / "pipeline"
@@ -285,8 +285,8 @@ def _rows(path):
 
 
 def test_the_pyspark_gold_writes_what_the_sql_gold_does(spark, lake):
-    Pipelines(config="duckduck.pipeline.json").domain("gold_risk.json").run()
-    run = Risk().run(spark=spark, config_path="duckduck.pipeline.json")
+    Pipelines(config="blendhouse.pipeline.json").domain("gold_risk.json").run()
+    run = Risk().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert run.engine == "spark" and run.writes[0]["target"].endswith("gold/inventory/risk_job")
     sql_gold, job_gold = _rows(lake / "lake/gold/inventory/risk_by_department"), _rows(lake / "lake/gold/inventory/risk_job")
     assert job_gold == sql_gold and len(job_gold) > 0
@@ -328,7 +328,7 @@ def test_the_result_is_checked_before_anything_is_written(spark, lake):
                          (Rules, "check\\(\\) found 1 problem.*risk above 100"),
                          (NoKey, "has no \\['host_id'\\]")):
         with pytest.raises(PipelineError, match=message):
-            cls().run(spark=spark, config_path="duckduck.pipeline.json")
+            cls().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert not any((lake / p).exists() for p in ("out_pandas", "out_rules", "out_nokey"))
 
 
@@ -345,25 +345,25 @@ def test_an_incremental_job_reads_only_what_is_new(spark, lake):
         def transform(self, assets):
             return assets.filter(F.col("risk") >= 80).select("hostname", "risk")
 
-    first = HighRisk().run(spark=spark, config_path="duckduck.pipeline.json")
+    first = HighRisk().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert first.load["since"] is None or "first run" in first.report()
-    again = HighRisk().run(spark=spark, config_path="duckduck.pipeline.json")
+    again = HighRisk().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert again.writes[0].get("skipped") and "nothing newer" in again.report()
-    p = Pipelines(config="duckduck.pipeline.json")
+    p = Pipelines(config="blendhouse.pipeline.json")
     p.domain("raw_inventory.json").run("assets")
     p.domain("silver_inventory.json").run("assets")
-    third = HighRisk().run(spark=spark, config_path="duckduck.pipeline.json")
+    third = HighRisk().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert not third.writes[0].get("skipped") and "nothing newer" not in third.report()
 
 
 def test_a_function_transform_writes_the_same_and_debug_writes_nothing(spark, lake):
     from pyspark.sql import functions as F
 
-    Risk().run(spark=spark, config_path="duckduck.pipeline.json")
-    ran = RiskFn().run(spark=spark, config_path="duckduck.pipeline.json")
+    Risk().run(spark=spark, config_path="blendhouse.pipeline.json")
+    ran = RiskFn().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert _rows(lake / "lake/gold/inventory/risk_fn") == _rows(lake / "lake/gold/inventory/risk_job")
 
-    df = RiskFn().debug(spark=spark, config_path="duckduck.pipeline.json")  # what a run would read; no write
+    df = RiskFn().debug(spark=spark, config_path="blendhouse.pipeline.json")  # what a run would read; no write
     assert sorted(map(tuple, df.select("department", "os", "hosts", "avg_risk").collect())) == \
         _rows(lake / "lake/gold/inventory/risk_fn")
     state = json.loads((lake / "lake/_state/gold_risk_fn.json").read_text())
@@ -380,10 +380,10 @@ def test_a_function_transform_writes_the_same_and_debug_writes_nothing(spark, la
 def test_the_example_job_writes_the_sql_gold(spark, lake):
     import importlib.util
 
-    Pipelines(config="duckduck.pipeline.json").domain("gold_risk.json").run()
+    Pipelines(config="blendhouse.pipeline.json").domain("gold_risk.json").run()
     spec = importlib.util.spec_from_file_location("gold_risk_job_example", lake / "gold_risk_job.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.RiskByDepartment().run(spark=spark, config_path="duckduck.pipeline.json")
+    module.RiskByDepartment().run(spark=spark, config_path="blendhouse.pipeline.json")
     assert _rows(lake / "lake/gold/inventory/risk_by_department_spark") == \
         _rows(lake / "lake/gold/inventory/risk_by_department")

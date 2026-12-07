@@ -5,8 +5,8 @@ import warnings
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common.kinds import catalog
+from blendhouse import DuckAPI
+from blendhouse.common.kinds import catalog
 
 
 class Warehouse:
@@ -58,7 +58,7 @@ def test_a_catalog_that_fails_is_a_note_not_an_error():
 
 def test_the_console_caches_the_catalog_reads():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, w = _duck()
     console = SQLConsole(duck)
@@ -71,7 +71,7 @@ def test_the_console_caches_the_catalog_reads():
 
 def test_which_connectors_started_and_why_not():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck = DuckAPI()
     with warnings.catch_warnings():
@@ -88,8 +88,8 @@ def test_the_web_app(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.server import create_app
     from test_answer_shapes import _search
 
     search = _search()
@@ -118,7 +118,7 @@ def _two_warehouses():
 
 def test_one_connectors_catalog_is_expanded_without_reading_the_others():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, first, second = _two_warehouses()
     tables, _ = duck.nested_tables(service="dw")
@@ -136,8 +136,8 @@ def test_the_web_app_expands_one_connector():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.server import create_app
     from test_answer_shapes import _search
 
     search = _search()
@@ -150,6 +150,6 @@ def test_the_web_app_expands_one_connector():
 
 
 def test_the_page_has_a_toggle_per_connector():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert "data-expand=" in PAGE and "loadNested(b.dataset.expand" in PAGE and 'id="expanded"' not in PAGE

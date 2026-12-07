@@ -10,13 +10,13 @@ import duckdb
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common import batches
-from duckduck.common.idempotency import Idempotency, checkpoint, idempotency_of, restart
-from duckduck.common.pushdown import sortable
-from duckduck.connectors.registry import SERVICE_REGISTRY
-from duckduck.pipeline import PipelineError, load_spec, run_pipeline
-from duckduck.pipeline import runner
+from blendhouse import DuckAPI
+from blendhouse.common import batches
+from blendhouse.common.idempotency import Idempotency, checkpoint, idempotency_of, restart
+from blendhouse.common.pushdown import sortable
+from blendhouse.connectors.registry import SERVICE_REGISTRY
+from blendhouse.pipeline import PipelineError, load_spec, run_pipeline
+from blendhouse.pipeline import runner
 
 NOW = dt.datetime(2026, 10, 1, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -29,7 +29,7 @@ def test_every_connector_says_whether_it_can_resume():
         assert idem.why
         if idem.resumes and idem.column:  # a default column must be one its tables sort by
             for table, method in spec.streaming_tables.items():
-                columns = getattr(getattr(cls, method), "__duckduck_sortable__", None)
+                columns = getattr(getattr(cls, method), "__blendhouse_sortable__", None)
                 if columns is not None and columns.columns is not None and table not in ("table",):
                     assert idem.column in columns.columns or service == "airflow", (service, table)
 
@@ -256,7 +256,7 @@ def test_batch_rows_is_checked_on_the_call(tmp_path):
 
 
 def test_sql_tables_stream_from_a_server_side_cursor_and_resume(tmp_path):
-    from duckduck.connectors.databases.sql import SQLDatabase
+    from blendhouse.connectors.databases.sql import SQLDatabase
 
     path = tmp_path / "x.db"
     c = sqlite3.connect(path)
@@ -265,7 +265,7 @@ def test_sql_tables_stream_from_a_server_side_cursor_and_resume(tmp_path):
     c.commit()
     db = SQLDatabase(f"sqlite:///{path}")
     assert [len(x) for x in db.iter_table("t", chunksize=10)] == [10, 10, 5]
-    assert db.iter_table.__func__.__duckduck_sortable__.exact
+    assert db.iter_table.__func__.__blendhouse_sortable__.exact
     assert list(next(db.iter_table("t", order_by=[("id", True)], chunksize=3))["id"]) == [24, 23, 22]
     d = DuckAPI()
     d.register_api_function("t", lambda where=None, order_by=None, limit=None: db.table("t", where, order_by, limit))
@@ -276,7 +276,7 @@ def test_sql_tables_stream_from_a_server_side_cursor_and_resume(tmp_path):
 
 
 def test_local_files_read_in_batches_through_the_scan(tmp_path):
-    from duckduck.connectors.local.files import LocalFiles
+    from blendhouse.connectors.local.files import LocalFiles
 
     folder = tmp_path / "data"
     folder.mkdir()
@@ -294,9 +294,9 @@ def test_local_files_read_in_batches_through_the_scan(tmp_path):
 
 
 def test_pipelines_and_the_cli_take_the_batch_options(tmp_path, monkeypatch):
-    from duckduck.pipeline import Pipelines
-    from duckduck.pipeline.__main__ import main
-    from duckduck.pipeline.domains import Domain
+    from blendhouse.pipeline import Pipelines
+    from blendhouse.pipeline.__main__ import main
+    from blendhouse.pipeline.domains import Domain
 
     src = Paged()
     run = Pipelines(duck=duck_of(src)).run(spec(tmp_path), batch_rows=5, staging=str(tmp_path / "st"))
@@ -312,7 +312,7 @@ def test_pipelines_and_the_cli_take_the_batch_options(tmp_path, monkeypatch):
 
 
 def test_the_state_says_which_run_is_pending(tmp_path):
-    from duckduck.system import SystemTables
+    from blendhouse.system import SystemTables
 
     src = Paged()
     src.fail_after = 1
@@ -334,7 +334,7 @@ def fake_s3(tmp_path, monkeypatch):
     must go and come back through pyarrow, as they do on S3 with the lake's AWS account."""
     import pyarrow.fs as pafs
 
-    from duckduck.pipeline import sip, state as state_module
+    from blendhouse.pipeline import sip, state as state_module
 
     root = tmp_path / "s3"
     root.mkdir()
@@ -370,7 +370,7 @@ def test_batches_and_state_on_s3_let_another_machine_finish_the_run(tmp_path, fa
 
 
 def test_the_lake_sets_the_staging_for_every_pipeline(tmp_path, fake_s3):
-    from duckduck.pipeline.settings import with_settings
+    from blendhouse.pipeline.settings import with_settings
 
     s = with_settings(load_spec(spec(tmp_path)), {"staging": "s3://lake/_staging"})
     assert runner.staging_folder(s, "r1") == "s3://lake/_staging/p/r1"
@@ -457,7 +457,7 @@ def test_batched_run_sets_duckdbs_memory_limit_and_a_temp_directory(tmp_path):
 def test_a_memory_limited_container_turns_on_batches_and_a_memory_limit(tmp_path, monkeypatch):
     """With a small container limit (set via the override env var) a plain pipeline — no batch_rows, no
     memory_limit — reads in batches and caps DuckDB by itself, so it fits the function instead of the host."""
-    monkeypatch.setenv("DUCKDUCK_CONTAINER_MEMORY", str(1024 * 1024 * 1024))  # a 1 GB function
+    monkeypatch.setenv("BLENDHOUSE_CONTAINER_MEMORY", str(1024 * 1024 * 1024))  # a 1 GB function
     seen = {}
     original = runner.make_engine
 
@@ -475,7 +475,7 @@ def test_a_memory_limited_container_turns_on_batches_and_a_memory_limit(tmp_path
 def test_no_container_limit_leaves_a_plain_run_in_memory(tmp_path, monkeypatch):
     """A huge 'limit' (a dev box in a generous cgroup) is left to DuckDB's own sizing — batching stays off
     unless the file asks for it, so ordinary runs and their tests are unchanged."""
-    monkeypatch.setenv("DUCKDUCK_CONTAINER_MEMORY", str(64 * 1024 * 1024 * 1024))  # 64 GB: not a function
+    monkeypatch.setenv("BLENDHOUSE_CONTAINER_MEMORY", str(64 * 1024 * 1024 * 1024))  # 64 GB: not a function
     seen = {}
     original = runner.make_engine
 

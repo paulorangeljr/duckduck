@@ -2,8 +2,8 @@ from datetime import datetime
 
 import pytest
 
-from duckduck.semantic import Catalog, RuleBasedExtractor
-from duckduck.semantic.text import stem
+from blendhouse.semantic import Catalog, RuleBasedExtractor
+from blendhouse.semantic.text import stem
 from semantic_helpers import CATALOG_PATH, NOW
 
 

@@ -6,8 +6,8 @@ import json
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common.kinds import catalog
+from blendhouse import DuckAPI
+from blendhouse.common.kinds import catalog
 
 
 class Glue:
@@ -105,7 +105,7 @@ def test_a_saved_table_from_an_address_is_bound():
 
 def test_the_sql_tab_lists_addresses():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, _ = _duck()
     tables = {t["name"]: t for t in SQLConsole(duck).tables()}
@@ -119,11 +119,11 @@ def test_register_all_skips_the_saved_ones_and_writes_once(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "src.py").write_text(
         "import pandas as pd\n"
-        "from duckduck.common.kinds import catalog\n"
+        "from blendhouse.common.kinds import catalog\n"
         "class Db:\n"
         "    @catalog(lists='table')\n"
         "    def tables(self, limit=None):\n"
@@ -132,7 +132,7 @@ def test_register_all_skips_the_saved_ones_and_writes_once(tmp_path):
         "        return pd.DataFrame({'t': [table_name]})\n"
         "db = Db()\n"
         "TABLES = {'tables': db.tables, 'table': db.table}\n")
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": {"wh": {"connector": "python", "module": "src.py"}},
                                 "views": {"mine": {"table": "wh_table", "args": {"table_name": "a"}}}}))
     client = TestClient(serve(config_path=str(path), run=False, allow_config_edit=True))
@@ -152,7 +152,7 @@ def test_register_all_skips_the_saved_ones_and_writes_once(tmp_path):
 
 
 def test_the_page():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert "data-regall=" in PAGE and "function registerAll(" in PAGE and "JUST_SAVED" in PAGE
     assert 'class="editbtn"' in PAGE
@@ -163,12 +163,12 @@ def test_the_tables_behind_a_catalog_are_grouped_by_database(tmp_path):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.admin import nested_group
-    from duckduck.semantic.commands import serve
+    from blendhouse.semantic.admin import nested_group
+    from blendhouse.semantic.commands import serve
 
     (tmp_path / "lake.py").write_text(
         "import pandas as pd\n"
-        "from duckduck.common.kinds import catalog\n"
+        "from blendhouse.common.kinds import catalog\n"
         "class Lake:\n"
         "    @catalog(lists='table')\n"
         "    def tables(self, limit=None):\n"
@@ -177,7 +177,7 @@ def test_the_tables_behind_a_catalog_are_grouped_by_database(tmp_path):
         "        return pd.DataFrame({'t': [table_name]})\n"
         "lake = Lake()\n"
         "TABLES = {'tables': lake.tables, 'table': lake.table}\n")
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": {"s3": {"connector": "python", "module": "lake.py"}}}))
     client = TestClient(serve(config_path=str(path), run=False))
     nested = client.get("/api/tables/nested", params={"service": "s3"}).json()["tables"]
@@ -186,7 +186,7 @@ def test_the_tables_behind_a_catalog_are_grouped_by_database(tmp_path):
 
 
 def test_the_page_groups_by_database():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert "OPEN_DBS" in PAGE and "data-db=" in PAGE and "data-showmore=" in PAGE and "data-regdb=" in PAGE
 
@@ -195,7 +195,7 @@ def test_default_is_the_database_of_tables_that_have_none():
     """The SQL tab lists them under "duckdefault" (or the config's default_database): connector.duckdefault.table reads
     the same as connector.table — where the connector's tables do have databases, only for its own tables."""
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     duck, _ = _duck()
     calls = []

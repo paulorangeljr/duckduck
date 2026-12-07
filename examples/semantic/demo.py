@@ -9,7 +9,7 @@ engine, rule-based extraction, synthetic data).
 The sample data is generated relative to a fixed moment (NOW below), so the
 expected answers in evaluation.json stay valid on any date — which is why
 this script registers the sources itself instead of using
-duckduck.local.json (that one generates data relative to the real clock,
+blendhouse.local.json (that one generates data relative to the real clock,
 for asking your own questions).
 """
 
@@ -17,8 +17,8 @@ import json
 import os
 from datetime import datetime
 
-from duckduck import DuckAPI
-from duckduck.semantic import SemanticSearch, evaluate, load_dataset
+from blendhouse import DuckAPI
+from blendhouse.semantic import SemanticSearch, evaluate, load_dataset
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime(2026, 9, 24, 12, 0, 0)

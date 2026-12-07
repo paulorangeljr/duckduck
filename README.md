@@ -1,6 +1,6 @@
-# duckduck
+# blendhouse
 
-Query HTTP APIs with SQL. `duckduck` registers Python functions as SQL
+Query HTTP APIs with SQL. `blendhouse` registers Python functions as SQL
 "tables" backed by [DuckDB](https://duckdb.org/): it parses your query,
 pushes `WHERE`/`LIMIT` down to the API as function arguments, fetches only
 what's needed, and lets DuckDB handle joins, aggregations and anything
@@ -9,6 +9,13 @@ else on the result.
 Ships with two ready-to-use wrappers — **SharePoint** (Microsoft Graph
 API) and **InsightVM** (Rapid7) — plus the core engine for wrapping any
 other HTTP API the same way.
+
+> **Renamed from `duckduck`.** The package, imports and every name are now `blendhouse`
+> (`import blendhouse`, `python -m blendhouse.semantic`, `pip install -e ".[…]"` installs `blendhouse`).
+> To move an existing setup: rename `duckduck.json` → `blendhouse.json`, `DUCKDUCK_*` environment variables →
+> `BLENDHOUSE_*`, `~/.duckduck/` → `~/.blendhouse/` (the KQL extension, the PostgreSQL column memory), and
+> `pip uninstall duckduck` before installing. Notebooks saved before keep working: their SQL / table cells are
+> moved to the new metadata key when JupyterLab opens them.
 
 ## Install
 
@@ -21,7 +28,7 @@ pip install -e ".[aws]"     # AWS Secrets Manager support (auto_register)
 pip install -e ".[azure]"   # Azure Key Vault support (auto_register)
 pip install -e ".[adx]"     # Azure Data Explorer (Kusto) connector
 pip install -e ".[database]"  # SQL databases (+ your engine's driver, e.g. pyodbc)
-pip install -e ".[semantic]"  # natural-language search (duckduck.semantic)
+pip install -e ".[semantic]"  # natural-language search (blendhouse.semantic)
 pip install -e ".[llm]"     # Claude (Claude API or Microsoft Foundry), for catalog drafting / LLM extraction
 pip install -e ".[azure-openai]"  # an Azure OpenAI deployment instead
 pip install -e ".[openrouter]"    # any model on OpenRouter (Jev on OpenRouter needs nothing extra)
@@ -40,7 +47,7 @@ The core idea: register any function that returns `list[dict]` /
 `pd.DataFrame`, then query it as a table.
 
 ```python
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 def assets(hostname=None, ip=None, limit=None):
     # call your API here, using hostname/ip/limit if provided
@@ -89,7 +96,7 @@ on the column of that name.
 ### Joins between sources: one side narrows the other
 
 Each source is read before DuckDB runs the query, so a JOIN between two
-sources would otherwise read both whole. duckduck reads one side first and
+sources would otherwise read both whole. blendhouse reads one side first and
 sends its key values to the other:
 
 ```sql
@@ -132,7 +139,7 @@ read.
 ## Using the SharePoint wrapper
 
 ```python
-from duckduck import DuckAPI, SharePoint
+from blendhouse import DuckAPI, SharePoint
 
 sp = SharePoint(tenant_id, client_id, client_secret)
 duck = DuckAPI()
@@ -180,7 +187,7 @@ SharePoint.from_pem_cert(tenant_id, client_id, private_key_pem, cert_pem)
 ## Using the InsightVM wrapper
 
 ```python
-from duckduck import DuckAPI, InsightVM
+from blendhouse import DuckAPI, InsightVM
 
 r7 = InsightVM(host="console.local", username="admin", password="...")
 duck = DuckAPI()
@@ -227,7 +234,7 @@ The `okta` connector reads Okta's Management API. With an API token (SSWS):
 
 ```json
 "okta": {"connector": "okta", "domain": "minhaempresa.okta.com",
-         "authentication": {"type": "aws", "region_name": "us-east-1", "secret_id": "prod/okta/duckduck"}}
+         "authentication": {"type": "aws", "region_name": "us-east-1", "secret_id": "prod/okta/blendhouse"}}
 ```
 
 The secret holds `{"api_token": "…"}`. With an OAuth 2.0 service app instead, it holds
@@ -285,7 +292,7 @@ tab) shows which ones went and why.
 Two connectors for APIs from [public-apis](https://github.com/public-apis/public-apis):
 
 ```python
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 duck = DuckAPI()
 duck.auto_register({
@@ -330,7 +337,7 @@ duck.sql("SELECT name, capital, population FROM world_countries WHERE region = '
 ## Seeing what happens: verbose mode
 
 ```python
-duck = DuckAPI(verbose=True)      # or "debug", or DUCKDUCK_VERBOSE=info
+duck = DuckAPI(verbose=True)      # or "debug", or BLENDHOUSE_VERBOSE=info
 duck.sql("SELECT hostName FROM assets WHERE riskScore >= 200 LIMIT 3").df()
 ```
 
@@ -402,7 +409,7 @@ pages: the API sent no total — reading 4 page(s) ahead, until a short one
 
 **How many at once** is what each table declares (ServiceNow and InsightVM 4,
 Airflow 2 — what the API's rate limit usually allows). A service can set its
-own in `duckduck.json`:
+own in `blendhouse.json`:
 
 ```json
 "servicenow": {"connector": "servicenow", "instance": "minhaempresa", "max_parallel": 8, "authentication": {…}}
@@ -480,7 +487,7 @@ servicenow: table incident — ReadTimeout (no answer in time); try 2 of 4 in 2s
 ```
 
 and once every try failed the error says so and what to change. Set it per
-service in `duckduck.json` (any of the keys; `"retry": false` = no retries):
+service in `blendhouse.json` (any of the keys; `"retry": false` = no retries):
 
 ```json
 "servicenow": {"connector": "servicenow", "instance": "minhaempresa", "authentication": {…},
@@ -501,7 +508,7 @@ A wait between tries stops at once when the read is paused or cancelled.
 NVD keeps its own retries (`max_retries`, `timeout`), Airflow and Athena go
 through boto3's.
 
-**Rows per request** are each service's `default_page_size` in `duckduck.json`
+**Rows per request** are each service's `default_page_size` in `blendhouse.json`
 (ServiceNow and Axonius 200, InsightVM 500, Airflow 100, NVD 2000 — its own
 maximum, SharePoint Graph's `$top`):
 
@@ -534,7 +541,7 @@ come from) — `authentication.type` picks one of three sources:
 **1. `"local"` — hardcoded, fully offline, no secret store touched:**
 
 ```python
-from duckduck import DuckAPI
+from blendhouse import DuckAPI
 
 duck = DuckAPI()
 duck.auto_register({
@@ -557,7 +564,7 @@ duck.auto_register({
         "authentication": {
             "type": "aws",
             "region_name": "us-east-1",
-            "secret_id": "prod/sharepoint/duckduck",
+            "secret_id": "prod/sharepoint/blendhouse",
         },
     },
 })
@@ -584,7 +591,7 @@ one of `client_secret` / `thumbprint`+`private_key_pem` / `pfx_path` /
 `password`. A PEM value with an escaped `\n` (common when a key passes
 through a secrets manager) is fixed automatically. Neither backend needs
 its SDK installed unless you actually use it (`pip install
-"duckduck[aws]"` / `"duckduck[azure]"`), and Azure auth to the vault
+"blendhouse[aws]"` / `"blendhouse[azure]"`), and Azure auth to the vault
 itself uses `DefaultAzureCredential` (env vars, managed identity, `az
 login`) rather than another hardcoded secret in the config.
 
@@ -618,7 +625,7 @@ instances = duck.auto_register({
         "site_path": "/teams/myteam",
         "authentication": {
             "type": "aws", "region_name": "us-east-1",
-            "secret_id": "prod/sharepoint/duckduck",
+            "secret_id": "prod/sharepoint/blendhouse",
         },
     },
     "insightvm_prod": {
@@ -653,13 +660,13 @@ my_keyvault_client}`, and it's used as-is instead.
 
 To avoid declaring the `services` dict in code at all, drop it in a JSON
 file and call `auto_register()` with no arguments. Copy
-[`duckduck.example.json`](duckduck.example.json) to `duckduck.json` and
-fill in your own values — `duckduck.json` is gitignored on purpose, since
+[`blendhouse.example.json`](blendhouse.example.json) to `blendhouse.json` and
+fill in your own values — `blendhouse.json` is gitignored on purpose, since
 a `"local"` block can hold literal secrets:
 
 ```bash
-cp duckduck.example.json duckduck.json
-# edit duckduck.json with your real secret_id / credentials
+cp blendhouse.example.json blendhouse.json
+# edit blendhouse.json with your real secret_id / credentials
 ```
 
 ```python
@@ -667,8 +674,8 @@ duck = DuckAPI()
 duck.auto_register()
 ```
 
-`duckduck.json` in the current directory is used by default; pass
-`config_path="/path/to/file.json"` or set the `DUCKDUCK_CONFIG` environment
+`blendhouse.json` in the current directory is used by default; pass
+`config_path="/path/to/file.json"` or set the `BLENDHOUSE_CONFIG` environment
 variable to point elsewhere. Passing a `services=` dict explicitly (as in
 every example above) always skips the file lookup.
 
@@ -694,7 +701,7 @@ Two connectors load local data through the same `auto_register()` config
 
 ```python
 duck = DuckAPI()
-duck.auto_register(config_path="examples/local/duckduck.local.json")
+duck.auto_register(config_path="examples/local/blendhouse.local.json")
 duck.sql("SELECT a.hostname, o.owner FROM assets a JOIN owners o ON a.ip = o.ip WHERE a.os = 'linux'").df()
 ```
 
@@ -702,14 +709,14 @@ duck.sql("SELECT a.hostname, o.owner FROM assets a JOIN owners o ON a.ip = o.ip 
 the service name). Semantic search runs fully offline the same way:
 
 ```bash
-python -m duckduck.semantic --config examples/semantic/duckduck.local.json ask "Which machines communicated with 203.0.113.9?"
+python -m blendhouse.semantic --config examples/semantic/blendhouse.local.json ask "Which machines communicated with 203.0.113.9?"
 ```
 
 ```python
-from duckduck.semantic import ask
+from blendhouse.semantic import ask
 
 print(ask("Which machines communicated with 203.0.113.9?",
-          config_path="examples/semantic/duckduck.local.json").report())
+          config_path="examples/semantic/blendhouse.local.json").report())
 ```
 
 ## Tables by address: `connector.table`, `connector.database.table`
@@ -737,7 +744,7 @@ that way, and the SQL tab groups them under that database.
 A table with no database of its own — listed under **duckdefault** in the
 SQL tab — can be written either way: `nvd.cves` or `nvd.duckdefault.cves`,
 `sn.incident` or `sn.duckdefault.incident`. The name is yours to pick:
-`"default_database": "home"` at the top of `duckduck.json` (a plain name).
+`"default_database": "home"` at the top of `blendhouse.json` (a plain name).
 It isn't `default` out of the box because Glue and Hive have a real database
 called that; where a connector's tables do have databases, like `s3_data`,
 the name only reaches its own tables (`s3_data.duckdefault.tables`) —
@@ -795,25 +802,25 @@ adx.ProxyLogs
 **The extension, without .NET**: on the repo's **Releases**, the
 *kql-extension* release has it built for Linux x64 (glibc 2.28+: RHEL/Alma/Rocky
 8+, Ubuntu 20.04+, Debian 10+), macOS (Apple Silicon) and Windows x64 — download `kql-<platform>.duckdb_extension`, rename it
-`kql.duckdb_extension` and put it in `~/.duckduck/extensions/` (on Windows
-`%USERPROFILE%\.duckduck\extensions\`). The *kql extension* workflow
+`kql.duckdb_extension` and put it in `~/.blendhouse/extensions/` (on Windows
+`%USERPROFILE%\.blendhouse\extensions\`). The *kql extension* workflow
 rebuilds and republishes it whenever the build changes (or *Run workflow*).
 
 **Or build it** from source (needs the .NET 10 SDK — on Ubuntu
 `apt-get install dotnet-sdk-10.0`):
 
 ```bash
-scripts/build_kql_extension.sh   # → ~/.duckduck/extensions/kql.duckdb_extension
+scripts/build_kql_extension.sh   # → ~/.blendhouse/extensions/kql.duckdb_extension
 ```
 
 It adds `kql_syntax_errors()` to the extension (the Kusto parser's own syntax
-check, which duckduck runs before translating). Elsewhere: `"kql": {"extension":
-"path/to/kql.duckdb_extension"}` in `duckduck.json` (relative to it) or the
-`DUCKDUCK_KQL_EXTENSION` env var. It's loaded unsigned into a private DuckDB
+check, which blendhouse runs before translating). Elsewhere: `"kql": {"extension":
+"path/to/kql.duckdb_extension"}` in `blendhouse.json` (relative to it) or the
+`BLENDHOUSE_KQL_EXTENSION` env var. It's loaded unsigned into a private DuckDB
 connection that only translates. In Python:
 
 ```python
-from duckduck.kql import KqlTranslator, run_kql
+from blendhouse.kql import KqlTranslator, run_kql
 
 run_kql(duck, "adx.ProxyLogs | where Host == 'web01' | take 10").df()
 KqlTranslator().to_sql("sn.incident | take 5", duck).sql   # the SQL (or the native call)
@@ -821,22 +828,22 @@ KqlTranslator().to_sql("sn.incident | take 5", duck).sql   # the SQL (or the nat
 
 ## Connecting SQL clients (PostgreSQL protocol)
 
-duckduck can also speak PostgreSQL's wire protocol, so any PostgreSQL
+blendhouse can also speak PostgreSQL's wire protocol, so any PostgreSQL
 client connects to it as if it were a Postgres database: DBeaver, DataGrip,
 psql, Power BI, Tableau, Metabase, Superset, psycopg, JDBC. It's the same
 engine as `duck.sql()` and the SQL tab: the same tables, saved tables,
 push-down and source cache — nothing is copied.
 
 ```bash
-python -m duckduck.pgserver --config duckduck.json            # 127.0.0.1:5433, database "duckduck"
-python -m duckduck.semantic serve --pg-port 5433              # with the web app, sharing its cache
-psql -h 127.0.0.1 -p 5433 -d duckduck -U me
+python -m blendhouse.pgserver --config blendhouse.json            # 127.0.0.1:5433, database "blendhouse"
+python -m blendhouse.semantic serve --pg-port 5433              # with the web app, sharing its cache
+psql -h 127.0.0.1 -p 5433 -d blendhouse -U me
 ```
 
 ```python
-from duckduck.pgserver import PGServer
+from blendhouse.pgserver import PGServer
 
-server = PGServer.from_config(duck, "duckduck.json").start()   # background thread; .serve_forever() blocks
+server = PGServer.from_config(duck, "blendhouse.json").start()   # background thread; .serve_forever() blocks
 ```
 
 **What a client sees.** Connectors are schemas: `nvd` holds `cves`, and a
@@ -879,7 +886,7 @@ connector sit in `public`.
   (`LIMIT 1`, at most 3 tables per request, 15 s) and answers with the real
   ones. Otherwise the table shows one column, `run_a_query_to_list_columns`
   — SQL a client builds from it still runs (in a SELECT list it means every
-  column). What's learned is kept in `~/.duckduck/pg_columns.json`
+  column). What's learned is kept in `~/.blendhouse/pg_columns.json`
   (`pg_server.columns_file`); refresh the client's tree to see it.
 - The client's active schema (DBeaver's *Set active schema*, `SET
   search_path`) works: `SELECT * FROM cves` with `nvd` active reads `nvd.cves`.
@@ -893,13 +900,13 @@ connector sit in `public`.
 - **Saved tables** appear in their connector's schema (a name with the
   default database, `sharepoint.duckdefault.tasks`, shows as
   `sharepoint.tasks`), as views when they're saved queries. Saved in the web
-  app — even while `python -m duckduck.pgserver` runs as another process —
+  app — even while `python -m blendhouse.pgserver` runs as another process —
   they show up on the client's next refresh: the server follows
-  `duckduck.json`.
+  `blendhouse.json`.
 - **Saving tables from the client** (off by default — `"allow_saved_tables":
   true` in `pg_server`, or `--allow-saved-tables`): `CREATE [OR REPLACE]
   VIEW`, `DROP VIEW [IF EXISTS]`, `ALTER VIEW … RENAME TO` and `COMMENT ON
-  VIEW … IS` write the saved table into `duckduck.json` (a `.bak` kept),
+  VIEW … IS` write the saved table into `blendhouse.json` (a `.bak` kept),
   exactly as *Save as table* in the web app does — the web app and other
   clients see it on their next refresh. The name is where it goes:
   `"sharepoint.projects".open_tasks` (or `sharepoint.projects.open_tasks`
@@ -916,14 +923,14 @@ connector sit in `public`.
   COMMENT ON VIEW "sharepoint.projects".open_tasks IS 'Open tasks of every project';
   ```
 
-**Signing in** — `pg_server` in `duckduck.json`:
+**Signing in** — `pg_server` in `blendhouse.json`:
 
 ```json
 "pg_server": {
   "enabled": true,
   "host": "0.0.0.0",
   "port": 5433,
-  "authentication": {"type": "aws", "secret_id": "prod/duckduck/pg-users"},
+  "authentication": {"type": "aws", "secret_id": "prod/blendhouse/pg-users"},
   "tls": {"cert": "certs/server.crt", "key": "certs/server.key"},
   "ssl_required": true,
   "allow_saved_tables": false,
@@ -933,12 +940,12 @@ connector sit in `public`.
 
 `authentication` is resolved like any connector's block (`local`, `aws`,
 `azure`, `$secret.<key>`); its secret is `{"user": "password", ...}`.
-Without it, the `DUCKDUCK_PG_PASSWORD` environment variable is the
+Without it, the `BLENDHOUSE_PG_PASSWORD` environment variable is the
 password for any user name; with neither, there's no password — allowed
 only on `127.0.0.1`. Off this machine, set `tls` (clients connect with
 `sslmode=require`; `ssl_required` refuses the rest): passwords are sent as
 clients send them, in clear text inside the connection. `enabled` starts it
-with `serve`; `python -m duckduck.pgserver` always starts it.
+with `serve`; `python -m blendhouse.pgserver` always starts it.
 
 Every client queries with the connectors' own credentials — the server's,
 not the person's. Give access to the endpoint to whoever may read every
@@ -961,35 +968,35 @@ everything is a plain table — the `kind` column says which is which, and
 | `catalog` | lists what a source contains — how you find those arguments | `SELECT * FROM glue_tables` |
 | `raw query` | runs a query you write in the source's own language | `SELECT * FROM db_query(sql='<sql>')` |
 
-### duckduck's own state: `duckduck.*`
+### blendhouse's own state: `blendhouse.*`
 
-Every `auto_register()` also registers five read-only tables about duckduck
+Every `auto_register()` also registers five read-only tables about blendhouse
 itself:
 
 | Table | What it holds |
 |---|---|
-| `duckduck.services` | each connector of the config: `started`, the `error` when it didn't, its `tables`, `auth_type` / `secret_id`, its other options (secrets masked) |
-| `duckduck.tables` | `SHOW TABLES`, plus each table's `service` and `address` |
-| `duckduck.saved_tables` | the saved tables: kind, definition, description, whether it `registered` and the `error` when not |
-| `duckduck.settings` | the config file as it is now, one row per setting (`services.servicenow.timezone`), `section`, `service` |
-| `duckduck.pipeline_runs` | each pipeline's last successful run and watermarks, from the `lake.state` folder |
+| `blendhouse.services` | each connector of the config: `started`, the `error` when it didn't, its `tables`, `auth_type` / `secret_id`, its other options (secrets masked) |
+| `blendhouse.tables` | `SHOW TABLES`, plus each table's `service` and `address` |
+| `blendhouse.saved_tables` | the saved tables: kind, definition, description, whether it `registered` and the `error` when not |
+| `blendhouse.settings` | the config file as it is now, one row per setting (`services.servicenow.timezone`), `section`, `service` |
+| `blendhouse.pipeline_runs` | each pipeline's last successful run and watermarks, from the `lake.state` folder |
 
 ```sql
-SELECT name, error FROM duckduck.services WHERE NOT started;
-SELECT key, value FROM duckduck.settings WHERE section = 'lake';
-SELECT pipeline, last_success_at FROM duckduck.pipeline_runs ORDER BY last_success_at;
+SELECT name, error FROM blendhouse.services WHERE NOT started;
+SELECT key, value FROM blendhouse.settings WHERE section = 'lake';
+SELECT pipeline, last_success_at FROM blendhouse.pipeline_runs ORDER BY last_success_at;
 ```
 
 **No secret is ever shown**: a value whose key reads like one (password,
 token, api key, connection string…) is `***` — the same rule as the web
 app's Config tab — and `"$secret.<key>"` references stay (they say where a
 secret is, not what it is). Don't point a `files` connector at the folder of
-`duckduck.json` instead: it would read the file as it is, `local` passwords
+`blendhouse.json` instead: it would read the file as it is, `local` passwords
 included. `"system_tables": false` (top level) turns them off; a service
-named `duckduck` keeps its name and these aren't registered.
+named `blendhouse` keeps its name and these aren't registered.
 
 **Glue tables are read the way Athena reads them.** For a Parquet table,
-duckduck doesn't glob the table's whole S3 prefix: the WHERE's conditions on
+blendhouse doesn't glob the table's whole S3 prefix: the WHERE's conditions on
 partition keys go to Glue (`get_partitions` with an `Expression`, served by
 the table's partition indexes when it has them) — or, for a table with
 **partition projection**, the partitions are computed from its
@@ -1014,7 +1021,7 @@ What makes the read itself fast is how the files are written: partition by
 what you filter most, sort by the column you search within a partition
 (Parquet's per-block min/max then skip most of the file), bloom filters for
 exact lookups on ids/IPs, fewer bigger files — or an Iceberg/Delta table,
-whose manifest lists each file's min/max (duckduck reads both).
+whose manifest lists each file's min/max (blendhouse reads both).
 
 **Or let Athena run it** (`connector: "athena"`). The `glue` connector reads
 the files here, with DuckDB; the `athena` connector sends the SQL to Athena,
@@ -1076,9 +1083,9 @@ duck.list_tables(kind=["table", "table function"])    # only data
 duck.list_tables(details=True)                        # + streaming, raw Python signature
 ```
 
-## Natural-language search (`duckduck.semantic`)
+## Natural-language search (`blendhouse.semantic`)
 
-On top of the tables above, `duckduck.semantic` answers questions in
+On top of the tables above, `blendhouse.semantic` answers questions in
 plain language. It uses a hand-maintained **semantic catalog** (YAML:
 what each source's fields mean, entities, activities, and how sources
 join). Questions go through independent, probability-scored decisions,
@@ -1114,9 +1121,9 @@ How a question is read — rules find, the decision engine (Jev) decides:
   take it from there — then **▶ Continue**. **✕ Cancel** gives up at once
   and shows the same. A call already in flight (to Jev, an LLM or an API)
   finishes first; pages of a big table are the natural stopping points. In
-  Python: `with duckduck.common.progress.tracking(p := Progress()): search.search(q)`
+  Python: `with blendhouse.common.progress.tracking(p := Progress()): search.search(q)`
   from a thread, and `p.pause()` / `p.resume()` / `p.cancel()` (raises
-  `duckduck.common.progress.Cancelled` in the search) from another.
+  `blendhouse.common.progress.Cancelled` in the search) from another.
 - **A quick sample first, every row on request.** Next to *Ask*, pick how
   many rows an answer shows first (10 · 50 · 100 · 500 · 1,000 · all;
   remembered per browser). The question stops reading as soon as it has
@@ -1174,8 +1181,8 @@ python examples/semantic/demo.py   # the 6 MVP questions against sample data
 ```
 
 ```python
-from duckduck import DuckAPI
-from duckduck.semantic import SemanticSearch
+from blendhouse import DuckAPI
+from blendhouse.semantic import SemanticSearch
 
 duck = DuckAPI()
 duck.auto_register()                               # the virtualization layer
@@ -1194,8 +1201,8 @@ result.to_json(indent=2)             # everything: status, SQL, decisions, rows,
 result.clarification, result.options # when status == "needs_clarification": why, and what to pick from
 ```
 
-Everything can be configured in `duckduck.json` (see
-`duckduck.example.json`), with API keys pulled from the same
+Everything can be configured in `blendhouse.json` (see
+`blendhouse.example.json`), with API keys pulled from the same
 local/AWS/Azure `authentication` blocks the connectors use. Every AI model
 is declared once, by a name you choose, in the top-level `ai_providers`
 section (see [AI providers](#ai-providers-llms-and-the-decision-engine)).
@@ -1311,13 +1318,13 @@ the name you gave the connector in `services`:
 | `*` | everything |
 
 ```bash
-python -m duckduck.semantic generate-catalog                                   # new + expired only
-python -m duckduck.semantic generate-catalog --force                           # redraft every generated source
-python -m duckduck.semantic generate-catalog --force "*"                       # rewrite everything, hand-written too
-python -m duckduck.semantic generate-catalog --force glue:security.proxy_logs  # exactly this table, nothing else
-python -m duckduck.semantic generate-catalog --force glue adx:ProxyLogs        # these, nothing else
-python -m duckduck.semantic generate-catalog --only glue                       # update (new + expired) glue's tables only
-python -m duckduck.semantic generate-catalog --only glue --force               # redraft all of glue's tables
+python -m blendhouse.semantic generate-catalog                                   # new + expired only
+python -m blendhouse.semantic generate-catalog --force                           # redraft every generated source
+python -m blendhouse.semantic generate-catalog --force "*"                       # rewrite everything, hand-written too
+python -m blendhouse.semantic generate-catalog --force glue:security.proxy_logs  # exactly this table, nothing else
+python -m blendhouse.semantic generate-catalog --force glue adx:ProxyLogs        # these, nothing else
+python -m blendhouse.semantic generate-catalog --only glue                       # update (new + expired) glue's tables only
+python -m blendhouse.semantic generate-catalog --only glue --force               # redraft all of glue's tables
 ```
 
 ```python
@@ -1453,7 +1460,7 @@ progress, and `"debug"` also shows what goes to the LLM (each table's
 profile and sample rows) and what comes back. Turn it on with
 `generate_catalog(verbose="info")`, which also works when you pass your
 own `duck=`. The CLI takes `-v` / `-v debug`; `DuckAPI(verbose=...)` and
-`DUCKDUCK_VERBOSE=info` work too. You get the plan (how many tables are new,
+`BLENDHOUSE_VERBOSE=info` work too. You get the plan (how many tables are new,
 expired or kept), then `[n/total]` per table with its profile and each LLM
 call's time and tokens, time elapsed and left, then the linking pass and
 what the merge dropped:
@@ -1473,9 +1480,9 @@ merged: 12 sources, 6 entities, 4 activities, 9 relationships · 24.1s total
 picks the catalog up, with nothing extra to load:
 
 ```python
-from duckduck.semantic import SemanticSearch, ask, connect
+from blendhouse.semantic import SemanticSearch, ask, connect
 
-ask("Which users accessed github in the last 24hrs?")      # reads duckduck.json → catalog_path
+ask("Which users accessed github in the last 24hrs?")      # reads blendhouse.json → catalog_path
 
 duck = connect()                                          # or keep the pieces around
 search = SemanticSearch.from_config(duck)                 # catalog_path, engine, LLMs from the config
@@ -1496,13 +1503,13 @@ Every command works from the terminal **and** from Python — the CLI is a
 thin wrapper over the same functions, so both run identical code:
 
 ```bash
-python -m duckduck.semantic generate-catalog   # draft what's new or expired into the catalog
-python -m duckduck.semantic ask "Which users accessed github in the last 24hrs?"
-python -m duckduck.semantic jev-check          # one real decision call: key, network, parsing
+python -m blendhouse.semantic generate-catalog   # draft what's new or expired into the catalog
+python -m blendhouse.semantic ask "Which users accessed github in the last 24hrs?"
+python -m blendhouse.semantic jev-check          # one real decision call: key, network, parsing
 ```
 
 ```python
-from duckduck.semantic import ask, generate_catalog, jev_check
+from blendhouse.semantic import ask, generate_catalog, jev_check
 
 result = generate_catalog()                    # writes semantic_catalog.yaml
 print(result.summary())                        # what the CLI prints (+ result.warnings, result.catalog)
@@ -1529,7 +1536,7 @@ print(jev_check().ranked())                    # raises if the key/network/parsi
 | `jev-check` | `jev_check()` → `Classification` |
 | `calibrate questions.json` | `calibrate("questions.json")` → `CalibrationReport` (`.summary()`, `.thresholds`) |
 | `serve` | `serve()` — the web app ([Feedback](#feedback-learning-from-what-users-say)); `serve(run=False)` → the FastAPI app |
-| `serve --edit-config` / `serve --no-sql` | `serve(allow_config_edit=True)` — saving `duckduck.json` from the Config tab; `serve(allow_sql=False)` — turns the SQL tab off |
+| `serve --edit-config` / `serve --no-sql` | `serve(allow_config_edit=True)` — saving `blendhouse.json` from the Config tab; `serve(allow_sql=False)` — turns the SQL tab off |
 | `serve --no-ask` / `serve --ask` | `serve(ask=False)` — starts without Ask (no catalog, no AI loaded); `serve(ask=True)` — on whatever the config says. Without either: `"semantic": {"enabled": …}` (default true), switchable in Config → *How questions are read* |
 | `serve --pg-port 5433` | `serve(pg_port=5433)` — also serve the tables over the PostgreSQL protocol, for SQL clients |
 | `feedback-report` | `feedback_report()` → `FeedbackReport` (`.summary()`, `.stats`) |
@@ -1543,9 +1550,9 @@ Each call builds a `DuckAPI` from the config's `services`. In a notebook,
 build it once and pass it along instead:
 
 ```python
-from duckduck.semantic import SemanticSearch, ask, connect
+from blendhouse.semantic import SemanticSearch, ask, connect
 
-duck = connect()                               # DuckAPI + auto_register() from duckduck.json
+duck = connect()                               # DuckAPI + auto_register() from blendhouse.json
 ask("Which users accessed github in the last 24hrs?", duck=duck)
 
 search = SemanticSearch.from_config(duck)      # or keep the whole pipeline around
@@ -1561,11 +1568,11 @@ until a person accepts it.
 
 ```bash
 pip install -e ".[semantic,server]"
-python -m duckduck.semantic serve              # http://127.0.0.1:8765
-python -m duckduck.semantic feedback-report    # answer rates, what went wrong
-python -m duckduck.semantic feedback-to-eval   # rated questions → evaluation set + suggested thresholds
-python -m duckduck.semantic feedback-suggest   # catalog suggestions; --accept ID / --dismiss ID
-python -m duckduck.semantic feedback-export    # what still fails, as a brief for a developer (Markdown)
+python -m blendhouse.semantic serve              # http://127.0.0.1:8765
+python -m blendhouse.semantic feedback-report    # answer rates, what went wrong
+python -m blendhouse.semantic feedback-to-eval   # rated questions → evaluation set + suggested thresholds
+python -m blendhouse.semantic feedback-suggest   # catalog suggestions; --accept ID / --dismiss ID
+python -m blendhouse.semantic feedback-export    # what still fails, as a brief for a developer (Markdown)
 ```
 
 ```json
@@ -1576,7 +1583,7 @@ python -m duckduck.semantic feedback-export    # what still fails, as a brief fo
 ```
 
 **First run, no catalog yet.** The web page starts with only `services`
-in `duckduck.json` — no `semantic` section and no catalog file needed.
+in `blendhouse.json` — no `semantic` section and no catalog file needed.
 The **SQL** tab queries every connected table right away; the **Ask**
 tab says what's missing and points to *Config → Semantic catalog*
 (with `--edit-config`), which drafts the catalog from your tables with
@@ -1619,7 +1626,7 @@ with DuckDB, answers at once. A filter that goes to the source reads again.
 The result says **⚡ from the cache · read 3 min ago**. **↻ Run without
 cache** (Ctrl+Shift+Enter, or *Run again without cache* on the result)
 reads every source again and keeps the new reads. Set it in
-`duckduck.json`:
+`blendhouse.json`:
 
 ```json
 "sql_cache": {"ttl": "30m", "max_rows": 2000000}
@@ -1628,7 +1635,7 @@ reads every source again and keeps the new reads. Set it in
 `false` turns it off. `ttl` takes seconds or `30s` / `10m` / `1h` / `1d`.
 `max_rows` caps the rows kept in memory; the least recently used reads go
 first. In Python it's off by default: `DuckAPI(cache=True)` (or
-`{"ttl": …}`), and `with duckduck.cache.refreshing():` reads again.
+`{"ttl": …}`), and `with blendhouse.cache.refreshing():` reads again.
 `GET /api/sql/cache` shows it, `DELETE /api/sql/cache` empties it.
 
 **Query tabs.** The editor has tabs: **＋** opens a new one, a double-click
@@ -1640,7 +1647,7 @@ new result is waiting. Tabs are kept in the browser. *Open in the SQL tab*
 one is empty. The server still runs one query at a time, so two tabs
 running together wait on each other.
 
-**The SQL tab's table list.** On top, which connectors in `duckduck.json`
+**The SQL tab's table list.** On top, which connectors in `blendhouse.json`
 started — and, for each one that didn't, the error (a missing
 `authentication` block, `boto3` not installed, a secret it couldn't read…)
 — with the config file it read. That's the usual reason for a short or
@@ -1714,7 +1721,7 @@ nothing is read from the sources again. Ask's answers have the same
 
 **Saving a query as a table.** Some tables are only known when you query
 — `SELECT * FROM sn_table WHERE table_name = 'incident'`. **Save as
-table** (next to Run) gives the query a name, kept in `duckduck.json`
+table** (next to Run) gives the query a name, kept in `blendhouse.json`
 under `views`, so it's a table like any other: in the SQL tab, after a
 restart, and in the semantic catalog (Config → Semantic catalog lists it
 as a table to *Add*). What gets saved depends on the query:
@@ -1919,7 +1926,7 @@ didn't start is skipped with the reason (`duck.failed_views`).
 - **Suggestions.** The catalog changes proposed from the feedback, to
   accept or dismiss, plus *Evaluate and calibrate*.
 
-- **Ask on or off.** `"semantic": {"enabled": false}` in `duckduck.json` (Config →
+- **Ask on or off.** `"semantic": {"enabled": false}` in `blendhouse.json` (Config →
   *How questions are read* → *Ask in the web app*, saved without a restart) or
   `serve --no-ask` starts the web app without Ask: no catalog read, no AI provider
   built; the Ask, History, Dashboard and Suggestions tabs go and the page opens on
@@ -1932,7 +1939,7 @@ didn't start is skipped with the reason (`duck.failed_views`).
   which WHERE / LIMIT reached the API.
   - **Run in Python.** The query as code for your own computer, in three steps:
     the `pip install` line with the extras its connectors need (and the
-    database driver), a `duckduck.json` with **only** the connectors and saved
+    database driver), a `blendhouse.json` with **only** the connectors and saved
     tables it reads — secrets written in the server's file show as `***` and
     never leave it; vault secrets (`aws` / `azure`) are read with your own login
     —, and a script (`run_query.py`) or a Jupyter notebook (`query.ipynb`, which
@@ -2007,12 +2014,12 @@ didn't start is skipped with the reason (`duck.failed_views`).
   - **Ask** — *Semantic catalog*, *Catalog connections*, *How questions
     are read*, *Answers & data*, *Catalog drafting*, *Confidence
     thresholds*, *Feedback & learning*.
-  - **Advanced** — the whole **duckduck.json** (every page edits the same
+  - **Advanced** — the whole **blendhouse.json** (every page edits the same
     config; what you type there shows on the others) and **Every
     option**, searchable, with defaults and descriptions.
   
   Settings have readable names ("Rows per page", "Where the credentials
-  come from"); the key as written in `duckduck.json` sits small next to
+  come from"); the key as written in `blendhouse.json` sits small next to
   each one. Each gets the right input: a list of choices (also readable:
   "AWS Secrets Manager (aws)"), a pick of your AI providers by name, a
   number, yes/no, comma-separated names, or a small JSON box. An empty
@@ -2026,12 +2033,12 @@ didn't start is skipped with the reason (`duck.failed_views`).
   - **Validate** checks connectors, `authentication` and the `semantic`
     section without saving.
   - **Save and reload** needs `serve --edit-config`. It validates first,
-    keeps `duckduck.json.bak`, writes atomically and reconnects every
+    keeps `blendhouse.json.bak`, writes atomically and reconnects every
     service. A new feedback file path needs a restart.
 
 It has no user accounts, and it answers from your data with your
 credentials, so it listens on this machine only. To open it to others,
-set `DUCKDUCK_SERVER_TOKEN`: every API call then needs that token, and the
+set `BLENDHOUSE_SERVER_TOKEN`: every API call then needs that token, and the
 page asks for it once.
 
 **What gets recorded** (`FeedbackStore`, a DuckDB file) for each search,
@@ -2124,7 +2131,7 @@ the engine the very answers they grade.
 ### AI providers: LLMs and the decision engine
 
 Every AI model is declared once, by a name you choose, in the top-level
-`ai_providers` section of `duckduck.json`, next to `services`. Each entry
+`ai_providers` section of `blendhouse.json`, next to `services`. Each entry
 is complete: provider, model, credentials. `semantic` only refers to
 entries by name. Where a name is used decides the entry's role, so one
 entry can serve several stages:
@@ -2425,9 +2432,9 @@ result.to_json()   # "results", "summary", "sections": [{source, matched_on, row
   list anyway.
 
 **Your own wording.** The phrases for each kind of answer live in
-`duckduck/semantic/shapes.py` (`DEFAULT_WORDING`). Add yours, without
+`blendhouse/semantic/shapes.py` (`DEFAULT_WORDING`). Add yours, without
 touching code, in `semantic.answer_shapes`, inline or as the path of a
-JSON/YAML file (relative to `duckduck.json`):
+JSON/YAML file (relative to `blendhouse.json`):
 
 ```json
 "semantic": {"answer_shapes": "answer_shapes.yaml"}
@@ -2490,7 +2497,7 @@ Technical names only appear in parentheses.
 
 **Your own wording or language.** Override any text in
 `semantic.clarification_texts` (the keys and placeholders are listed in
-`duckduck/semantic/clarify.py`). An unknown key or placeholder fails
+`blendhouse/semantic/clarify.py`). An unknown key or placeholder fails
 when the config loads:
 
 ```json
@@ -2538,7 +2545,7 @@ what's still possible:
 - **Stateless use.** A web app can skip `Conversation` and keep the pins
   itself: `search.search(question, pinned={**previous, **option.pins})`.
   `result.to_json()` includes `followup` and `pinned`.
-- **In the terminal:** `python -m duckduck.semantic ask -i "..."` asks at
+- **In the terminal:** `python -m blendhouse.semantic ask -i "..."` asks at
   the prompt.
 
 **Live evidence (opt-in).** Before deciding, the engine can be told
@@ -2572,12 +2579,12 @@ are round numbers. Tune them for your engine version with labeled
 questions (a JSON list like `examples/semantic/evaluation.json`):
 
 ```bash
-python -m duckduck.semantic calibrate my_questions.json                 # a wrong answer costs 5×, asking back 1×
-python -m duckduck.semantic calibrate my_questions.json --cost-wrong 20 # being wrong is much worse
+python -m blendhouse.semantic calibrate my_questions.json                 # a wrong answer costs 5×, asking back 1×
+python -m blendhouse.semantic calibrate my_questions.json --cost-wrong 20 # being wrong is much worse
 ```
 
 ```python
-from duckduck.semantic import calibrate
+from blendhouse.semantic import calibrate
 
 report = calibrate("my_questions.json", cost_wrong=5, cost_ask=1)
 print(report.summary())
@@ -2623,7 +2630,7 @@ each stage logs the entry it got (`llm for extractor: azure_gpt
 The same thing from Python, building the pieces yourself:
 
 ```python
-from duckduck.semantic import (AzureOpenAILLM, Catalog, CatalogGenerator, ClaudeLLM, JEVAdapter, JevClient,
+from blendhouse.semantic import (AzureOpenAILLM, Catalog, CatalogGenerator, ClaudeLLM, JEVAdapter, JevClient,
                                LLMExtractor, OpenRouterLLM, SemanticSearch)
 
 llm = AzureOpenAILLM("gpt-prod", endpoint="https://my-resource.openai.azure.com", api_key=...)
@@ -2648,18 +2655,18 @@ See `examples/semantic/catalog.yaml` for the catalog format and the
 
 ## Reading into Spark
 
-`duckduck.spark` turns the same SQL into a Spark DataFrame, reading each table
+`blendhouse.spark` turns the same SQL into a Spark DataFrame, reading each table
 the way its connector declares — so Spark's parallelism is used where the
 source allows it, and nothing is read twice through Python when Spark can read
 the data itself.
 
 ```bash
-pip install "duckduck[spark]"      # pyspark + pyarrow
+pip install "blendhouse[spark]"      # pyspark + pyarrow
 ```
 
 ```python
-from duckduck import DuckAPI
-from duckduck.spark import SparkReader
+from blendhouse import DuckAPI
+from blendhouse.spark import SparkReader
 
 duck = DuckAPI(); duck.auto_register()
 reader = SparkReader(spark, duck)
@@ -2685,7 +2692,7 @@ Each table is read one of three ways:
 |---|---|---|
 | **native** | the data already sits where Spark reads it — Glue tables and S3 paths (Parquet/Delta/Iceberg), Blob Storage/ADLS, local files, databases over JDBC | Spark reads it directly (by name when the session's catalog knows the table); the WHERE's simple conditions become Spark filters (file pruning, JDBC push-down) |
 | **partitioned** | an API that reads any page on its own and reports the total (InsightVM, ServiceNow), or whose call splits into independent pieces | one request learns the size; the pages are cut into windows read by the executors in parallel — at most `max_parallel` at once, set by the API's rate limit |
-| **driver** | cursor pagination (SharePoint), strict rate limits (NVD), one-response APIs (ADX), listings | duckduck reads it on the driver and hands it to Spark; with `staging_path="s3://bucket/tmp/"` a table with a streaming function lands page by page as Parquet there, then Spark reads it |
+| **driver** | cursor pagination (SharePoint), strict rate limits (NVD), one-response APIs (ADX), listings | blendhouse reads it on the driver and hands it to Spark; with `staging_path="s3://bucket/tmp/"` a table with a streaming function lands page by page as Parquet there, then Spark reads it |
 
 The same push-down as `duck.sql()` applies first: `WHERE hostname = 'web'`
 still reaches the API, and a `LIMIT` that can go to the source makes the read
@@ -2696,22 +2703,22 @@ pass `path_schemes={"s3": "s3a"}`. JDBC reads need the database's driver jar
 on Spark's classpath, and file paths must be visible to the executors.
 
 Every connector's table methods declare their strategy with
-`@spark_plan(...)` (`duckduck.common.sparkplan`), and a test fails when one doesn't
+`@spark_plan(...)` (`blendhouse.common.sparkplan`), and a test fails when one doesn't
 — see CLAUDE.md "Spark: choosing the strategy" when adding a connector.
 
 ## Notebook tab: PySpark on an AWS Glue interactive session
 
 The web app can embed a JupyterLab running the **AWS Glue interactive sessions** kernel
-(`aws-glue-sessions`): plain PySpark on a Glue session, with duckduck installed in it, and the SQL
+(`aws-glue-sessions`): plain PySpark on a Glue session, with blendhouse installed in it, and the SQL
 tab's table list beside it — a click on a table adds a cell that reads it.
 
 ```bash
-pip install "duckduck[notebook]"          # jupyterlab, aws-glue-sessions, websockets, httpx, boto3
+pip install "blendhouse[notebook]"          # jupyterlab, aws-glue-sessions, websockets, httpx, boto3
 
-# the wheel and duckduck.json go to S3, where the Glue session reads them
-python -m duckduck.glue_session publish s3://minhaempresa-artifacts/duckduck/ --config duckduck.json
+# the wheel and blendhouse.json go to S3, where the Glue session reads them
+python -m blendhouse.glue_session publish s3://minhaempresa-artifacts/blendhouse/ --config blendhouse.json
 
-python -m duckduck.semantic serve --notebook   # or "notebook": {"enabled": true} in duckduck.json
+python -m blendhouse.semantic serve --notebook   # or "notebook": {"enabled": true} in blendhouse.json
 ```
 
 ```json
@@ -2722,7 +2729,7 @@ python -m duckduck.semantic serve --notebook   # or "notebook": {"enabled": true
     "iam_role": "arn:aws:iam::123456789012:role/minhaempresa-glue-notebook",
     "region": "us-east-1",
     "connections": ["minhaempresa-vpc"],
-    "artifacts": "s3://minhaempresa-artifacts/duckduck/"
+    "artifacts": "s3://minhaempresa-artifacts/blendhouse/"
   }
 }
 ```
@@ -2731,34 +2738,34 @@ python -m duckduck.semantic serve --notebook   # or "notebook": {"enabled": true
   `%region`, `%glue_version` (5.0), `%worker_type`, `%number_of_workers`, `%idle_timeout` (30 min: the
   session and its bill stop after that), `%connections`, `%additional_python_modules <the wheel>`,
   `%%configure` with `--enable-glue-datacatalog` and `--datalake-formats` — then
-  `duck, reader = connect("s3://…/duckduck.json")`. The session starts when the first code cell runs.
+  `duck, reader = connect("s3://…/blendhouse.json")`. The session starts when the first code cell runs.
 - **A click on a table** adds a cell after the active one (at the end while the notebook's intro or
   setup cells are active); nothing runs until you run it. A table of the Glue Data Catalog (a `glue` or
   `athena` table, or a saved table over one) is read by Spark itself —
   `proxy_logs = spark.table("security.proxy_logs")`, a WHERE as `.where(…)`; anything else through
-  duckduck — `assets = reader.sql("""SELECT * FROM insightvm.assets LIMIT 100""")`, the same push-down
+  blendhouse — `assets = reader.sql("""SELECT * FROM insightvm.assets LIMIT 100""")`, the same push-down
   as the SQL tab (see "Reading into Spark").
 - `connect(config)` in the session: the config read (`s3://…` or a path), every service registered
   (`on_error="warn"`: one that fails to start is named, the rest work), a `SparkReader` over them.
-- **Secrets stay in Secrets Manager**: `publish` refuses a `duckduck.json` with secrets written in it
+- **Secrets stay in Secrets Manager**: `publish` refuses a `blendhouse.json` with secrets written in it
   (`--allow-secrets` to upload anyway). With `"authentication": {"type": "aws", …}` the session reads
   them with its own IAM role — which needs `s3:GetObject` on the artifacts, `secretsmanager:GetSecretValue`
   on the secrets, and the Glue/S3 permissions of the tables it reads. Glue installs the wheel's
   dependencies with pip: the session needs a way out to PyPI (a NAT in the connection's VPC) or a mirror.
-- **The kernel runs on the duckduck server**, calling Glue (`CreateSession`, `RunStatement`) with the
+- **The kernel runs on the blendhouse server**, calling Glue (`CreateSession`, `RunStatement`) with the
   server's AWS credentials (`notebook.glue.profile` picks a profile) and `iam:PassRole` on the role.
 - **Behind the app**: JupyterLab is a child process on 127.0.0.1 with its own token, started the first
   time the tab opens; the app proxies `/notebook/…` (HTTP and websockets) and adds the token. The browser
   reaches it only with a cookie from `POST /api/notebook/open` — an API call, so the app's access token
-  (`DUCKDUCK_SERVER_TOKEN`) still applies. Terminals are off, and only `notebook.kernels` are offered.
-- **SQL cells, like Databricks**: the notebook toolbar has a *PySpark / SQL / SQL · duckduck* switch
+  (`BLENDHOUSE_SERVER_TOKEN`) still applies. Terminals are off, and only `notebook.kernels` are offered.
+- **SQL cells, like Databricks**: the notebook toolbar has a *PySpark / SQL / SQL · blendhouse* switch
   for the active cell, and next to it, for an SQL cell, the name of the DataFrame it leaves. Each SQL
   cell gets its own: named after the first table it reads (`security.proxy_logs` → `proxy_logs`; an
   unqualified name, which may be one of your DataFrames, → `hosts_df`, so the result never replaces what
   it read), else `df_1`, `df_2`…, made unique in the notebook (`proxy_logs_2`) and kept once given; type
   a name in the field to choose it (empty: automatic again). Pick SQL and write only the SQL — nothing else goes in the cell; it turns amber,
-  shows `SQL → df` by its prompt and is highlighted as SQL. The duckduck kernel
-  (*Glue PySpark + SQL (duckduck)* — AWS's Glue PySpark kernel with its SQL handling replaced) runs it as
+  shows `SQL → df` by its prompt and is highlighted as SQL. The blendhouse kernel
+  (*Glue PySpark + SQL (blendhouse)* — AWS's Glue PySpark kernel with its SQL handling replaced) runs it as
   `df = spark.sql(...)`: the result is a DataFrame for the next PySpark cell, and shows as a table.
   ```sql
   SELECT host, os FROM hosts WHERE os = 'linux'      -- an SQL cell; the name typed in the field: linux_hosts
@@ -2769,30 +2776,30 @@ python -m duckduck.semantic serve --notebook   # or "notebook": {"enabled": true
   The other way round, a DataFrame variable named in the SQL (`hosts` above, made in a PySpark cell)
   becomes a temporary view of that name before the query runs — so SQL reads PySpark's results as tables
   (a variable shadows an unqualified table of the same name; `database.table` still reaches the table).
-  *SQL · duckduck* runs `reader.sql(...)` instead, for tables only duckduck reads. `_sqldf` is always the
+  *SQL · blendhouse* runs `reader.sql(...)` instead, for tables only blendhouse reads. `_sqldf` is always the
   last SQL cell's DataFrame. Switching back to PySpark rewrites the cell as the code it stood for —
   `linux_hosts = spark.sql("""…""")` — and switching that to SQL gives the SQL back. A table clicked in the
   list arrives as SQL when the cell it goes to is an SQL cell (or the switch was last set to SQL).
   The language picked last sticks: once you pick SQL, new cells (Shift+Enter at the end, `b`, `+`) start as
   SQL until you pick PySpark again — kept in the notebook, so it holds when reopened.
   What makes a cell SQL is kept in the notebook (the cell's metadata), so it stays SQL when reopened;
-  written by hand, `%%sql [name] [--duckduck] [--show N]` on a cell's first line works too.
-- **Without AWS**: `"kernels": ["duckduck_local_pyspark"]` offers *Local PySpark + SQL* — the same kernel
+  written by hand, `%%sql [name] [--blendhouse] [--show N]` on a cell's first line works too.
+- **Without AWS**: `"kernels": ["blendhouse_local_pyspark"]` offers *Local PySpark + SQL* — the same kernel
   with the Glue API answered by a local Spark in the kernel's process (needs `pyspark`), for trying
-  notebooks out. Outside the web app: `python -m duckduck.notebook.kernel install [--local]` registers
+  notebooks out. Outside the web app: `python -m blendhouse.notebook.kernel install [--local]` registers
   the kernels with your Jupyter.
-- A small JupyterLab extension (prebuilt, in the package: `duckduck/notebook/labextensions`; source in
+- A small JupyterLab extension (prebuilt, in the package: `blendhouse/notebook/labextensions`; source in
   `labextension-src`) takes the cells from the page. **Open in a new window** gives the whole JupyterLab;
   clicks on tables only reach the one in the tab.
 
-## Pipelines: bronze → silver → gold, declared in JSON (`duckduck.pipeline`)
+## Pipelines: bronze → silver → gold, declared in JSON (`blendhouse.pipeline`)
 
 A pipeline is a JSON file: where the SQL is, which engine runs it, the key,
 where the results go, and the **sip** — a few rows followed through every
 step and written to the lake next to the data.
 
 ```bash
-pip install "duckduck[pipeline]"   # pyarrow; "duckduck[delta]" adds deltalake for Delta targets
+pip install "blendhouse[pipeline]"   # pyarrow; "blendhouse[delta]" adds deltalake for Delta targets
 ```
 
 ```json
@@ -2869,9 +2876,9 @@ and silver never shares a watermark. A plain pipeline file (`"pipeline": …`)
 still works: a domain of one table.
 
 ```python
-from duckduck.pipeline import Pipelines
+from blendhouse.pipeline import Pipelines
 
-pipelines = Pipelines(config="duckduck.json")   # the connectors + the "lake" settings
+pipelines = Pipelines(config="blendhouse.json")   # the connectors + the "lake" settings
 raw = pipelines.domain("raw_inventory.json")
 raw.tables                   # ['assets', 'owners']
 raw.run()                    # every table, in order — .report() for all of them
@@ -2904,7 +2911,7 @@ silver reads the bronze table. Each job says how much it reads with `load`:
  "target": {"database": "servicenow", "table_name": "incident", "format": "delta", "mode": "merge"}}
 ```
 
-The paths, the catalog and the state folder come from `duckduck.json` (below):
+The paths, the catalog and the state folder come from `blendhouse.json` (below):
 the raw job writes `s3://raw-layer/servicenow/incident`, silver
 `s3://silver-layer/servicenow/incident`. With one catalog for every layer,
 give each layer's targets their own `"database"` (`raw_servicenow`,
@@ -2925,12 +2932,12 @@ run_pipeline("incidents_raw.json", batch_rows=100_000)               # or "batch
 Pipelines().domain("raw_inventory.json").run(batch_rows=100_000, staging="/data/staging")
 ```
 ```bash
-python -m duckduck.pipeline run incidents_raw.json --batch-rows 100000 [--staging DIR] [--no-resume]
+python -m blendhouse.pipeline run incidents_raw.json --batch-rows 100000 [--staging DIR] [--no-resume]
 ```
 
 The batches go under `staging` in `{pipeline}/{run_id}/` and are removed when
 the run succeeds. `staging` is the call's, the file's, or the lake's
-(`"lake": {"staging": "s3://my-lake/_staging"}` in duckduck.json); without one,
+(`"lake": {"staging": "s3://my-lake/_staging"}` in blendhouse.json); without one,
 `{state}/_staging` — so with the state in S3 the batches are in S3 too, written
 with the lake's AWS account (`lake.aws`), and a run on another machine (a new
 container) finishes the one that died. Without a state, the temp folder.
@@ -2959,7 +2966,7 @@ That's each connector's `IDEMPOTENCY` attribute. Name the column with
 `"resume": {"column": "id"}` (a key or a date every row has and that only
 grows); an incremental load's column is used when the source sorts by it.
 `"resume": false` (or `resume=False`, `--no-resume`) drops a failed run and
-starts a new one; a `run_id=` of your own does too. `duckduck.pipeline_runs`
+starts a new one; a `run_id=` of your own does too. `blendhouse.pipeline_runs`
 shows `pending_run_id`. A batched read checks as it goes: pages that aren't
 sorted, or a row without the column, turn the checkpoint off (said in the run's
 report) — it then reads again rather than risk losing rows.
@@ -3019,7 +3026,7 @@ explicit — a lookup file in gold, say.
   by `_loaded_at` wins. No `QUALIFY`, no `EXCLUDE` in the SQL — the internal
   columns (`_loaded_at`, `_load_date`, `_run_id`) are replaced on write
   anyway.
-- **`state`** (usually set once, in `duckduck.json`'s `lake`): a folder where each job keeps one small JSON —
+- **`state`** (usually set once, in `blendhouse.json`'s `lake`): a folder where each job keeps one small JSON —
   `{state}/{pipeline}.json` — with its last successful run and watermarks. A
   failed or dry run never moves them. `params={"watermark": "…"}`
   (`--param watermark=…`) reads from that point instead (a backfill, or a
@@ -3033,14 +3040,14 @@ and where each column's mark moved.
 
 ### Shared settings: layers, catalog, state — and what every row gets
 
-`duckduck.json` holds what every pipeline shares, in a top-level `lake` block:
+`blendhouse.json` holds what every pipeline shares, in a top-level `lake` block:
 
 ```json
 "lake": {
   "catalog": "glue",
   "layers": {"raw": "s3://raw-layer", "silver": "s3://silver-layer", "gold": "s3://gold-layer"},
-  "state": "s3://raw-layer/_duckduck/state",
-  "sip_store": "s3://raw-layer/_duckduck/sip",
+  "state": "s3://raw-layer/_blendhouse/state",
+  "sip_store": "s3://raw-layer/_blendhouse/sip",
   "aws": {"profile": "data-prod", "region": "us-east-1"},
   "read_engine": "duckdb",
   "athena": {"workgroup": "primary", "output_location": "s3://athena-results/"}
@@ -3084,7 +3091,7 @@ layer's incremental load reads on them. `"audit_columns": false` (or a list,
 **Timezones.** `"timezone": "America/Sao_Paulo"` in a pipeline file is the job's
 clock: `{{ run_at }}` (with its offset) and `{{ run_date }}` / `_load_date` (its
 local date); `_loaded_at` stays UTC. A source's own timezone belongs to its
-connector in `duckduck.json`. ServiceNow reads a date in a filter in the API
+connector in `blendhouse.json`. ServiceNow reads a date in a filter in the API
 user's own timezone, so a date comparison (an incremental load on
 `sys_updated_on`) is sent only when the connector says which one:
 
@@ -3112,17 +3119,17 @@ addresses, push-down, join narrowing) and writes with pyarrow / deltalake;
 `saveAsTable` / `MERGE INTO`. The same file runs on either.
 
 ```bash
-python -m duckduck.pipeline plan gold/risk_by_region.json              # what a run would do
-python -m duckduck.pipeline run gold/risk_by_region.json --param since=2026-09-01 -v
-python -m duckduck.pipeline sip s3://lake/_sip/ --key INC0001234       # one row's whole way
+python -m blendhouse.pipeline plan gold/risk_by_region.json              # what a run would do
+python -m blendhouse.pipeline run gold/risk_by_region.json --param since=2026-09-01 -v
+python -m blendhouse.pipeline sip s3://lake/_sip/ --key INC0001234       # one row's whole way
 ```
 
 | CLI | Python (`pipelines = Pipelines(config=…)`) |
 |---|---|
-| `python -m duckduck.pipeline plan FILE [--table T] [--config]` | `pipelines.domain(FILE).plan(T).report()` |
-| `python -m duckduck.pipeline run FILE [--table T …] [--config] [--param k=v] [--dry-run]` | `pipelines.domain(FILE).run(T, params=, dry_run=).report()` |
-| `python -m duckduck.pipeline sip STORE [--pipeline] [--key] [--run-id] [--config]` | `pipelines.sip(key=)` / `read_sip(STORE, pipeline=, key=, run_id=, aws=)` |
-| `python -m duckduck.pipeline run|plan jobs.py [--table Job]` | `Job().run(spark=, config_path=)` / `Job().plan(…).report()` (a `SparkJob`) |
+| `python -m blendhouse.pipeline plan FILE [--table T] [--config]` | `pipelines.domain(FILE).plan(T).report()` |
+| `python -m blendhouse.pipeline run FILE [--table T …] [--config] [--param k=v] [--dry-run]` | `pipelines.domain(FILE).run(T, params=, dry_run=).report()` |
+| `python -m blendhouse.pipeline sip STORE [--pipeline] [--key] [--run-id] [--config]` | `pipelines.sip(key=)` / `read_sip(STORE, pipeline=, key=, run_id=, aws=)` |
+| `python -m blendhouse.pipeline run|plan jobs.py [--table Job]` | `Job().run(spark=, config_path=)` / `Job().plan(…).report()` (a `SparkJob`) |
 
 `run_pipeline(FILE, duck=, spark=, params=, dry_run=)` / `plan_pipeline(…)` still run one pipeline file directly.
 
@@ -3141,7 +3148,7 @@ the same code a SQL pipeline runs:
 
 ```python
 from pyspark.sql import functions as F
-from duckduck.pipeline import SparkJob
+from blendhouse.pipeline import SparkJob
 
 def risk_by_department(assets, owners, params):   # a plain function: DataFrames in, a DataFrame out
     exposed = (assets.filter(F.col("risk") >= int(params["min_risk"]))
@@ -3165,11 +3172,11 @@ class RiskByDepartment(SparkJob):
 ```
 
 ```bash
-python -m duckduck.pipeline plan examples/pipeline/gold_risk_job.py --config examples/pipeline/duckduck.pipeline.json
-python -m duckduck.pipeline run  examples/pipeline/gold_risk_job.py --config examples/pipeline/duckduck.pipeline.json
+python -m blendhouse.pipeline plan examples/pipeline/gold_risk_job.py --config examples/pipeline/blendhouse.pipeline.json
+python -m blendhouse.pipeline run  examples/pipeline/gold_risk_job.py --config examples/pipeline/blendhouse.pipeline.json
 ```
 
-Or, from Python: `RiskByDepartment().run(spark=spark, config_path="duckduck.json")`,
+Or, from Python: `RiskByDepartment().run(spark=spark, config_path="blendhouse.json")`,
 which returns the same `PipelineRun` and report as a pipeline file.
 
 - **Inputs by table name:** a list of tables gives each argument the name of its
@@ -3206,7 +3213,7 @@ which returns the same `PipelineRun` and report as a pipeline file.
 
 The files are the **storage** — written by the engine (DuckDB through pyarrow /
 deltalake / pyiceberg, Spark through `df.write`). The **catalog** says the table
-exists, where its files are, its columns and partitions — and duckduck keeps it
+exists, where its files are, its columns and partitions — and blendhouse keeps it
 through the catalog's own API, never the engine's, so a table written by Spark
 today and by DuckDB tomorrow stays one table.
 
@@ -3226,7 +3233,7 @@ today and by DuckDB tomorrow stays one table.
 }
 ```
 
-`catalogs` can live in the pipeline file or in `duckduck.json` (shared by every
+`catalogs` can live in the pipeline file or in `blendhouse.json` (shared by every
 pipeline; credentials through the same `authentication` blocks as the
 connectors); `"catalog": "lake"` at the top makes it every target's default.
 
@@ -3293,12 +3300,12 @@ saw, ending with `failed`.
 ### In Jupyter
 
 ```python
-from duckduck.pipeline import notebook
+from blendhouse.pipeline import notebook
 nb = notebook("gold/risk_by_region.json")       # key, sip, parameters, engine from the pipeline file
 ```
 
 Then each `%%sql` cell runs; one that makes a view prints its rows and what
-happened to the followed keys there (`%%duckduck` is the same magic, for when
+happened to the followed keys there (`%%blendhouse` is the same magic, for when
 another library owns `%%sql`). Running a cell again replaces its view;
 nothing is written. `nb.sip` holds every event so far, `nb.view("x")` a view's
 rows. The pipeline run reads the same cells.
@@ -3322,20 +3329,20 @@ pip install -e ".[dev]"
 python -m pytest tests/
 
 # Also the tests that start a local Spark (slow; off by default)
-DUCKDUCK_SPARK_TESTS=1 python -m pytest tests/
+BLENDHOUSE_SPARK_TESTS=1 python -m pytest tests/
 ```
 
 Where things are:
 
 ```
-duckduck/
+blendhouse/
   core.py           DuckAPI: SQL in, push-down, rewrite, DuckDB out
   addresses.py      connector.table / connector.database.table names
   views.py          saved tables          cache.py   the source cache
-  kql.py            KQL → SQL             system.py  the duckduck.* tables
+  kql.py            KQL → SQL             system.py  the blendhouse.* tables
   spark.py          SparkReader
   connectors/
-    registry.py     connector name (duckduck.json) → class
+    registry.py     connector name (blendhouse.json) → class
     api/            HTTP APIs: servicenow, insightvm, axonius, sharepoint, nvd, restcountries, airflow
     lake/           files on object storage: glue, blob_storage (+ lakehouse, s3layout: shared plumbing)
     databases/      query engines: sql (SQLAlchemy), adx, athena
@@ -3349,13 +3356,13 @@ duckduck/
   semantic/         questions in words
 ```
 
-The flat names from before the folders (`duckduck.servicenow`,
-`duckduck.pushdown`, `duckduck.secrets`…) still import — each is the same
-module at its new place (`duckduck/_moved.py`) — so older scripts and
+The flat names from before the folders (`blendhouse.servicenow`,
+`blendhouse.pushdown`, `blendhouse.secrets`…) still import — each is the same
+module at its new place (`blendhouse/_moved.py`) — so older scripts and
 notebooks keep working; new code imports the new names
-(`from duckduck.connectors.api.servicenow import ServiceNow`, or simply
-`from duckduck import ServiceNow`).
+(`from blendhouse.connectors.api.servicenow import ServiceNow`, or simply
+`from blendhouse import ServiceNow`).
 
 `CLAUDE.md` documents the internal architecture (push-down flow, SQL
 rewriting, streaming contract) in more depth — read it before making
-changes to `duckduck/core.py` or adding a new wrapper.
+changes to `blendhouse/core.py` or adding a new wrapper.

@@ -8,9 +8,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.common.progress import Cancelled, Progress, tracking  # noqa: E402
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.common.progress import Cancelled, Progress, tracking  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
 
 from test_answer_shapes import ALERTS, CATALOG, OWNERS  # noqa: E402
 
@@ -132,7 +132,7 @@ def test_the_web_app_runs_a_question_as_a_job():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
+    from blendhouse.semantic.server import create_app
 
     api = SlowAPI()
     search = _search(api)

@@ -6,8 +6,8 @@ import json
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.core import json_for_mixed_objects
+from blendhouse import DuckAPI
+from blendhouse.core import json_for_mixed_objects
 
 
 def _duck(frame):
@@ -45,8 +45,8 @@ def test_json_text_still_answers_arrow_queries():
 
 def test_the_sql_console_returns_json_for_the_page():
     pytest.importorskip("pydantic")
-    from duckduck.semantic.admin import SQLConsole
-    from duckduck.semantic.engine import _json_default
+    from blendhouse.semantic.admin import SQLConsole
+    from blendhouse.semantic.engine import _json_default
 
     duck = _duck(pd.DataFrame({"props": [{"k": 1}], "tags": [["x", "y"]], "dyn": [{"a": {"b": 1}}]}))
     out = SQLConsole(duck).run("SELECT * FROM events")
@@ -54,6 +54,6 @@ def test_the_sql_console_returns_json_for_the_page():
 
 
 def test_the_page_renders_objects_as_json():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     assert "function cellHtml(v)" in PAGE and "${cellHtml(r[c])}" in PAGE

@@ -9,9 +9,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
-from duckduck.semantic.evidence import EvidenceProber  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, JEVAdapter, JevClient, SemanticSearch  # noqa: E402
+from blendhouse.semantic.evidence import EvidenceProber  # noqa: E402
 
 PROXY = pd.DataFrame({"user": ["alice", "bob"], "domain": ["github.com", "example.org"],
                       "referrer": ["google.com", "github.com"]})
@@ -148,9 +148,9 @@ def test_off_by_default(monkeypatch):
 
 
 def test_config(tmp_path):
-    from duckduck.semantic import SemanticConfig
+    from blendhouse.semantic import SemanticConfig
 
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({"services": {}, "semantic": {"live_evidence": {"enabled": True, "max_probes": 3}}}))
     cfg = SemanticConfig.load(DuckAPI(), str(path))
     assert cfg.live_evidence.enabled and cfg.live_evidence.max_probes == 3 and cfg.live_evidence.timeout == 5.0

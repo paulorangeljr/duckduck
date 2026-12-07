@@ -11,9 +11,9 @@ import duckdb
 import pandas as pd
 import pytest
 
-from duckduck.notebook import charting, sqlcells
+from blendhouse.notebook import charting, sqlcells
 
-TOGGLE = Path(__file__).resolve().parent.parent / "duckduck" / "notebook" / "labextension-src" / "toggle.js"
+TOGGLE = Path(__file__).resolve().parent.parent / "blendhouse" / "notebook" / "labextension-src" / "toggle.js"
 
 
 def _compile(original, final, key):
@@ -84,3 +84,8 @@ def test_the_grid_finds_the_variable_that_holds_the_frame_an_output_showed():
     ask = lambda ns: json.loads(base64.b64decode(charting.name_of(encoded, ns)).decode())
     assert ask({"_": frame, "_sqldf": frame, "orders": frame}) == {"name": "orders"}
     assert ask({"other": frame.copy()}) == {"name": None}    # a temporary (df.head()): no name, a fixed table
+
+
+def test_cells_saved_under_the_old_duckduck_key_still_run():
+    old = {"duckduck": {"language": "sql", "engine": "duckdb", "name": "old_answer", "auto": False}}
+    assert sqlcells.from_metadata("SELECT 42 AS answer", old) == "%%sql old_answer\nSELECT 42 AS answer"

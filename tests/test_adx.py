@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-import duckduck.connectors.databases.adx as adx_module
-from duckduck import DataExplorer, DuckAPI
-from duckduck.connectors.databases.adx import kql_string, like_to_regex, normalize_cluster
-from duckduck.common.pushdown import Condition
+import blendhouse.connectors.databases.adx as adx_module
+from blendhouse import DataExplorer, DuckAPI
+from blendhouse.connectors.databases.adx import kql_string, like_to_regex, normalize_cluster
+from blendhouse.common.pushdown import Condition
 
 SCHEMA = pd.DataFrame({
     "ColumnName": ["Timestamp", "UserName", "Url", "Bytes", "Blocked"],
@@ -260,7 +260,7 @@ def test_missing_cluster_or_database(fake_sdk):
 
 def test_without_sdk_raises_import_error(monkeypatch):
     monkeypatch.setattr(adx_module, "KustoClient", None)
-    with pytest.raises(ImportError, match="duckduck\\[adx\\]"):
+    with pytest.raises(ImportError, match="blendhouse\\[adx\\]"):
         DataExplorer.from_app("c", "d", "t", "i", "s")
 
 

@@ -1,5 +1,5 @@
 """The SQL tab's "Run in Python": the query as a script / notebook for the user's own computer — the install
-line, a masked duckduck.json of only what it reads, and code that really runs with just that file."""
+line, a masked blendhouse.json of only what it reads, and code that really runs with just that file."""
 
 import json
 import os
@@ -10,9 +10,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import pycode  # noqa: E402
-from duckduck.semantic.admin import SQLConsole  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import pycode  # noqa: E402
+from blendhouse.semantic.admin import SQLConsole  # noqa: E402
 
 SRC = "TABLES = {'hosts': lambda limit=None: [{'ip': '10.0.0.1', 'name': 'web'}, {'ip': '10.0.0.2', 'name': 'db'}]}\n"
 
@@ -20,7 +20,7 @@ SRC = "TABLES = {'hosts': lambda limit=None: [{'ip': '10.0.0.1', 'name': 'web'},
 @pytest.fixture
 def console(tmp_path, monkeypatch):
     (tmp_path / "src.py").write_text(SRC)
-    (tmp_path / "duckduck.json").write_text(json.dumps({
+    (tmp_path / "blendhouse.json").write_text(json.dumps({
         "services": {
             "inv": {"connector": "python", "module": "src.py"},
             "other": {"connector": "python", "module": "src.py"},
@@ -32,7 +32,7 @@ def console(tmp_path, monkeypatch):
     }))
     monkeypatch.chdir(tmp_path)
     duck = DuckAPI()
-    duck.auto_register(config_path=str(tmp_path / "duckduck.json"))
+    duck.auto_register(config_path=str(tmp_path / "blendhouse.json"))
     return SQLConsole(duck)
 
 
@@ -51,7 +51,7 @@ def test_the_script_and_the_notebook_run_with_only_that_config(console, tmp_path
     there = tmp_path / "laptop"
     there.mkdir()
     shutil.copy(tmp_path / "src.py", there)
-    (there / "duckduck.json").write_text(r["config_text"])
+    (there / "blendhouse.json").write_text(r["config_text"])
     (there / r["script_name"]).write_text(r["script"])
     os.chdir(there)
     runpy.run_path(str(there / r["script_name"]), run_name="__main__")
@@ -82,7 +82,7 @@ def test_secrets_stay_on_the_server_and_extras_follow_the_connectors(console):
 
 def test_kql_runs_through_run_kql():
     script = pycode._script("hosts | take 3", "kql")
-    assert "from duckduck.kql import run_kql" in script and "df = run_kql(duck, QUERY).df()" in script
+    assert "from blendhouse.kql import run_kql" in script and "df = run_kql(duck, QUERY).df()" in script
     assert pycode._literal('a """ b') == repr('a """ b')  # never a broken literal
 
 
@@ -92,9 +92,9 @@ def test_the_repository_is_never_written_with_its_credentials(monkeypatch):
             self.stdout = out
 
     monkeypatch.setattr(pycode.os.path, "isdir", lambda p: True)
-    for remote, shown in (("https://user:ghp_secret@github.com/acme/duckduck", "https://github.com/acme/duckduck.git"),
-                          ("http://local_proxy@127.0.0.1:1234/git/acme/duckduck", None),
-                          ("git@github.com:acme/duckduck.git", "git@github.com:acme/duckduck.git")):
+    for remote, shown in (("https://user:ghp_secret@github.com/acme/blendhouse", "https://github.com/acme/blendhouse.git"),
+                          ("http://local_proxy@127.0.0.1:1234/git/acme/blendhouse", None),
+                          ("git@github.com:acme/blendhouse.git", "git@github.com:acme/blendhouse.git")):
         monkeypatch.setattr(pycode.subprocess, "run", lambda *a, _r=remote, **k: Done(_r + "\n"))
         assert pycode._repository() == shown
 
@@ -103,8 +103,8 @@ def test_the_endpoint_and_the_page(console):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic.server import create_app
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.server import create_app
+    from blendhouse.semantic.webpage import PAGE
 
     app = create_app(lambda: None, store=None, console=console)
     r = TestClient(app).post("/api/sql/python", json={"sql": "SELECT * FROM inv.hosts", "language": "sql"}).json()

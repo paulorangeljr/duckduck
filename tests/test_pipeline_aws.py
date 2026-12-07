@@ -5,12 +5,12 @@ import types
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.pipeline import PipelineError, run_pipeline
-from duckduck.pipeline import aws
-from duckduck.pipeline.catalogs import GlueCatalog
-from duckduck.pipeline.settings import lake_problems
-from duckduck.pipeline.sip import _filesystem
+from blendhouse import DuckAPI
+from blendhouse.pipeline import PipelineError, run_pipeline
+from blendhouse.pipeline import aws
+from blendhouse.pipeline.catalogs import GlueCatalog
+from blendhouse.pipeline.settings import lake_problems
+from blendhouse.pipeline.sip import _filesystem
 
 pytest.importorskip("pyarrow")
 
@@ -106,7 +106,7 @@ def test_a_run_writes_with_the_lake_account_and_says_so(tmp_path):
 
     duck = DuckAPI()
     duck.register_api_function("hosts", hosts)
-    config = tmp_path / "duckduck.json"
+    config = tmp_path / "blendhouse.json"
     config.write_text(json.dumps({"services": {}, "lake": {
         "layers": {"raw": str(tmp_path / "raw")},
         "aws": {"region": "sa-east-1", "authentication": KEYS}}}))
@@ -116,7 +116,7 @@ def test_a_run_writes_with_the_lake_account_and_says_so(tmp_path):
     assert aws.current() is None  # only while the run lasts
     assert "aws: keys from its authentication · sa-east-1" in run.report()
     assert "never-printed" not in run.report()
-    # a pipeline file's own "aws" wins over duckduck.json's
+    # a pipeline file's own "aws" wins over blendhouse.json's
     run = run_pipeline({"pipeline": "h", "sql": "SELECT * FROM hosts", "layer": "raw", "aws": {"region": "us-west-2"},
                         "target": {"database": "inv", "table_name": "hosts"}}, duck=duck, config_path=str(config))
     assert seen[-1].region == "us-west-2" and not seen[-1].has_keys

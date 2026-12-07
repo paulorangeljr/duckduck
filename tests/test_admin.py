@@ -1,4 +1,4 @@
-"""Source icons, the SQL console (read-only, no files/network) and the duckduck.json editor."""
+"""Source icons, the SQL console (read-only, no files/network) and the blendhouse.json editor."""
 
 import json
 import os
@@ -9,9 +9,9 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from duckduck import DuckAPI  # noqa: E402
-from duckduck.semantic import Catalog, SemanticSearch  # noqa: E402
-from duckduck.semantic.admin import (SQLConsole, config_reference, mask, read_only_reason,  # noqa: E402
+from blendhouse import DuckAPI  # noqa: E402
+from blendhouse.semantic import Catalog, SemanticSearch  # noqa: E402
+from blendhouse.semantic.admin import (SQLConsole, config_reference, mask, read_only_reason,  # noqa: E402
                                      save_config, source_kind, unmask, validate_config)
 
 from test_answer_shapes import CATALOG, _duck  # noqa: E402
@@ -24,9 +24,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 @pytest.mark.parametrize("module, kind", [
-    ("duckduck.connectors.api.sharepoint", "sharepoint"), ("duckduck.connectors.databases.sql", "database"), ("duckduck.connectors.api.insightvm", "insightvm"),
-    ("duckduck.connectors.api.servicenow", "servicenow"), ("duckduck.connectors.lake.glue", "glue"), ("duckduck.connectors.databases.adx", "adx"),
-    ("duckduck.connectors.local.python_source.sample", "python"), ("duckduck.connectors.local.files", "files"), ("my_company.api", "api"),
+    ("blendhouse.connectors.api.sharepoint", "sharepoint"), ("blendhouse.connectors.databases.sql", "database"), ("blendhouse.connectors.api.insightvm", "insightvm"),
+    ("blendhouse.connectors.api.servicenow", "servicenow"), ("blendhouse.connectors.lake.glue", "glue"), ("blendhouse.connectors.databases.adx", "adx"),
+    ("blendhouse.connectors.local.python_source.sample", "python"), ("blendhouse.connectors.local.files", "files"), ("my_company.api", "api"),
 ])
 def test_source_kind(module, kind):
     fn = types.FunctionType((lambda: None).__code__, {})
@@ -104,7 +104,7 @@ def test_read_only_guard(query, ok):
 
 
 def test_the_reference_documents_every_connector_and_option():
-    from duckduck.connectors.registry import SERVICE_REGISTRY
+    from blendhouse.connectors.registry import SERVICE_REGISTRY
 
     ref = config_reference()
     assert {c["connector"] for c in ref["connectors"]} == set(SERVICE_REGISTRY)
@@ -138,7 +138,7 @@ def test_the_reference_says_how_the_form_edits_each_option():
 
 
 def test_the_page_has_the_sql_tab_next_to_ask_and_a_config_form():
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.webpage import PAGE
 
     tabs = [line.split('data-tab="')[1].split('"')[0] for line in PAGE.splitlines() if 'role="tab" data-tab=' in line]
     assert tabs[:2] == ["ask", "sql"]
@@ -164,8 +164,8 @@ def test_secrets_travel_masked_and_come_back_from_the_file():
 
 
 def test_validation():
-    example = json.load(open(os.path.join(REPO, "duckduck.example.json")))
-    assert validate_config(example, os.path.join(REPO, "duckduck.example.json")) == {"errors": [], "warnings": []}
+    example = json.load(open(os.path.join(REPO, "blendhouse.example.json")))
+    assert validate_config(example, os.path.join(REPO, "blendhouse.example.json")) == {"errors": [], "warnings": []}
     bad = {"services": {"a": {"connector": "nope"}, "b": {"connector": "sharepoint"},
                         "c": {"connector": "sharepoint", "hostname": "x", "colour": "red",
                               "authentication": {"type": "aws"}}},
@@ -178,7 +178,7 @@ def test_validation():
 
 
 def test_save_keeps_a_backup_and_never_writes_an_invalid_config(tmp_path):
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     original = {"services": {"files": {"connector": "files", "path": "data",
                                        "authentication": {"type": "local", "token": "t0p"}}}}
     path.write_text(json.dumps(original))
@@ -188,7 +188,7 @@ def test_save_keeps_a_backup_and_never_writes_an_invalid_config(tmp_path):
     assert report["saved"] == str(path)
     written = json.loads(path.read_text())
     assert written["on_error"] == "warn" and written["services"]["files"]["authentication"]["token"] == "t0p"
-    assert json.loads((tmp_path / "duckduck.json.bak").read_text()) == original
+    assert json.loads((tmp_path / "blendhouse.json.bak").read_text()) == original
     with pytest.raises(ValueError, match="unknown connector"):
         save_config(str(path), {"services": {"x": {"connector": "nope"}}})
     assert json.loads(path.read_text())["on_error"] == "warn"  # untouched
@@ -210,7 +210,7 @@ def served(tmp_path):
         " 'severity': ['low', 'critical']})\n"
         "    owners = pd.DataFrame({'ip': ['10.0.0.1'], 'owner': ['ana'], 'department': ['eng']})\n"
         "    return {'alerts': lambda limit=None: alerts, 'owners': lambda limit=None: owners}\n")
-    path = tmp_path / "duckduck.json"
+    path = tmp_path / "blendhouse.json"
     path.write_text(json.dumps({
         "services": {"t": {"connector": "python", "module": "tables.py", "table_prefix": ""}},
         "ai_providers": {"claude": {"provider": "anthropic", "authentication": {"type": "local", "api_key": "p4ss"}}},
@@ -222,7 +222,7 @@ def served(tmp_path):
 def _client(path, **kw):
     from fastapi.testclient import TestClient
 
-    from duckduck.semantic import serve
+    from blendhouse.semantic import serve
 
     client = TestClient(serve(config_path=str(path), run=False, **kw))
     return client
@@ -268,8 +268,8 @@ def test_config_tab_validates_saves_and_reloads(served):
 def test_every_semantic_option_has_a_config_page_and_friendly_names():
     import re
 
-    from duckduck.semantic.admin import config_reference
-    from duckduck.semantic.webpage import PAGE
+    from blendhouse.semantic.admin import config_reference
+    from blendhouse.semantic.webpage import PAGE
 
     claimed = set()
     for names in re.findall(r"semantic: \[([^\]]*)\]", PAGE):

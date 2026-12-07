@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-import duckduck.connectors.lake.glue as glue_module
-import duckduck.connectors.lake.lakehouse as lakehouse_module
-from duckduck import DuckAPI, GlueTable
+import blendhouse.connectors.lake.glue as glue_module
+import blendhouse.connectors.lake.lakehouse as lakehouse_module
+from blendhouse import DuckAPI, GlueTable
 
 
 def _make_glue(monkeypatch, aws_access_key_id=None, aws_secret_access_key=None, **kwargs):

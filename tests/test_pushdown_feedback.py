@@ -6,8 +6,8 @@ import logging
 import pandas as pd
 import pytest
 
-from duckduck import DuckAPI
-from duckduck.common.pushdown import sortable
+from blendhouse import DuckAPI
+from blendhouse.common.pushdown import sortable
 
 
 class Runs:
@@ -66,13 +66,13 @@ def test_explain_pushdown_in_sql_and_last_pushdown_after_a_run(duck, caplog):
     df = duck.sql("EXPLAIN PUSHDOWN SELECT * FROM runs WHERE state = 'ok'").df()
     assert list(df.columns) == ["table", "call", "how", "reads", "pushed", "decision"]
     assert df.loc[0, "pushed"] == "yes" and duck.src.calls == []
-    with caplog.at_level(logging.WARNING, logger="duckduck"):
+    with caplog.at_level(logging.WARNING, logger="blendhouse"):
         duck.sql("SELECT * FROM runs WHERE run_date = '2026-09-11'").df()
     assert duck.last_pushdown.ran and duck.last_pushdown.warnings
     assert any("runs reads every row" in r.message for r in caplog.records)
     duck.pushdown_warnings = False
     caplog.clear()
-    with caplog.at_level(logging.WARNING, logger="duckduck"):
+    with caplog.at_level(logging.WARNING, logger="blendhouse"):
         duck.sql("SELECT * FROM runs WHERE run_date = '2026-09-11'").df()
     assert not caplog.records
 
@@ -83,7 +83,7 @@ def test_a_join_shows_the_values_it_will_be_narrowed_by(duck):
 
 
 def test_the_sql_console_returns_it_and_explains_without_running(duck):
-    from duckduck.semantic.admin import SQLConsole
+    from blendhouse.semantic.admin import SQLConsole
 
     console = SQLConsole(duck)
     r = console.run("SELECT * FROM runs WHERE run_date = '2026-09-11'")
